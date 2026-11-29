@@ -6,9 +6,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from prompt.Prompt import Prompt
-from prompt.PromptSubmission import PromptSubmission
-from prompt.PromptCollection import PromptCollection
+from som_agentic_player.prompt.Prompt import Prompt
+from som_agentic_player.prompt.PromptSubmission import PromptSubmission
+from som_agentic_player.prompt.PromptCollection import PromptCollection
 
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -8,9 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.Conversation import Conversation
-from memory.WorkingMemory import WorkingMemory
-from play.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
+from som_agentic_player.memory.Conversation import Conversation
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
 
 
 
@@ -38,11 +38,6 @@ class TestConversations(unittest.TestCase):
 
         review = memory.to_review()["conversations"]
         self.assertEqual(review[1]["location_name"], "gossip")
-        document = memory.to_collection("example-agent")
-        self.assertEqual(document["conversations"][1]["locationName"], "gossip")
-        self.assertEqual(document["conversations"][1]["interest"], 4)
-        self.assertNotIn("location_name", document["conversations"][1])
-
         loaded = Conversation.from_json({"topic": "the gate", "location": "room", "locationName": "The Temple Of Mota", "participants": ["Guard"], "interest": 5})
         self.assertEqual(loaded.location_name, "The Temple Of Mota")
         self.assertEqual(loaded.interest, 5)

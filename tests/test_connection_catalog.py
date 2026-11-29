@@ -8,8 +8,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from net.rest.ConnectionCatalog import ConnectionCatalog
-from net.rest.SavedConnection import deobfuscate_password, obfuscate_password
+from som_agentic_player.net.rest.ConnectionCatalog import ConnectionCatalog
+from som_agentic_player.net.rest.SavedConnection import deobfuscate_password, obfuscate_password
 
 
 ROOT = Path(__file__).resolve().parents[1]

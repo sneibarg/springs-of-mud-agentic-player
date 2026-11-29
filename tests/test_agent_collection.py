@@ -8,25 +8,26 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from agent.AgentCollection import AgentCollection
-from agent.AgentConfig import AgentConfig
-from agent.AgentRegistry import AgentRegistry
+from som_agentic_player.agent.AgentCollection import AgentCollection
+from som_agentic_player.agent.AgentConfig import AgentConfig
+from som_agentic_player.agent.AgentRegistry import AgentRegistry
 
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestAgentCollection(unittest.TestCase):
-    def test_snapshot_loads_example_agent(self):
+    def test_snapshot_loads_configured_agent(self):
         collection = AgentCollection.load(ROOT / "resources" / "collections" / "SOMDB.Agents.json")
         registry = AgentRegistry(collection.agents)
-        agent = registry.require("example-agent")
+        agent = registry.require("agent janky")
 
         self.assertEqual(collection.DATABASE, "SOMDB")
         self.assertEqual(collection.NAME, "Agents")
         self.assertEqual(agent.id, "66f0a1b2c3d4e5f607182930")
-        self.assertEqual(agent.account_name, "agent-account")
-        self.assertEqual(agent.character_name, "Example")
+        self.assertEqual(agent.name, "Agent Janky")
+        self.assertEqual(agent.account_name, "sneibarg")
+        self.assertEqual(agent.character_name, "Janky")
         self.assertTrue(agent.enabled)
 
     def test_config_points_at_somdb_agents(self):
@@ -41,9 +42,7 @@ class TestAgentCollection(unittest.TestCase):
         self.assertEqual(config.api_base_url, "http://dragon:9080")
         self.assertEqual(config.agents_path, "/api/v1/agents")
         self.assertEqual(config.prompts_path, "/api/v1/agent-prompts")
-        self.assertEqual(config.memory_path, "/api/v1/agent-memory")
-        self.assertEqual(config.knowledge_path, "/api/v1/agent-knowledge")
-        self.assertEqual(config.ollama_base_url, "http://localhost:9081")
+        self.assertEqual(config.ollama_base_url, "http://dragon:9081")
         self.assertEqual(config.ollama_path, "/ollama/completions")
         self.assertEqual(config.connections_path, ROOT / "resources" / "connections.json")
         self.assertEqual(config.control_host, "127.0.0.1")

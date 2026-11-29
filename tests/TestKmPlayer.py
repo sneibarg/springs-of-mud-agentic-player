@@ -7,12 +7,12 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from agent.Agent import Agent
-from agent.AgentConfig import AgentConfig
-from main import run_agent
-from net.rest.KmAnswer import KmAnswer
-from net.rest.KmClient import KmClient, KmError
-from net.rest.KmPlayer import KmPlayer
+from som_agentic_player.agent.Agent import Agent
+from som_agentic_player.agent.AgentConfig import AgentConfig
+from som_agentic_player import AgentRuntime
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
+from som_agentic_player.net.rest.KmClient import KmClient, KmError
+from som_agentic_player.net.rest.KmPlayer import KmPlayer
 
 
 class TestKmPlayer(unittest.TestCase):
@@ -89,18 +89,23 @@ class TestKmPlayer(unittest.TestCase):
     def test_runtime_checks_even_when_idle_and_bootstrap_disabled(self):
         config = AgentConfig.load(os.path.join(os.path.dirname(__file__), "..", "resources", "agent.yml"))
         agent = Agent("1", "AgentJanky", "sneibarg", "Janky")
-        with patch("main.load_registry") as registry, patch("main.KmPlayer") as player, patch("main._km_client") as client, patch("main.ConnectionCatalog.load", side_effect=RuntimeError("after KM check")):
+        with patch("som_agentic_player.runtime.RuntimeSession.load_registry") as registry, patch("som_agentic_player.runtime.RuntimeSession.KmPlayer") as player, patch("som_agentic_player.runtime.RuntimeSession._km_client") as client, patch("som_agentic_player.runtime.RuntimeSession.ConnectionCatalog.load", side_effect=RuntimeError("after KM check")):
             registry.return_value.require.return_value = agent
+            runtime = AgentRuntime(agent.name, config)
             with self.assertRaisesRegex(RuntimeError, "after KM check"):
-                run_agent(agent.name, config)
+                runtime.start().result(timeout=2)
+            self.assertEqual(runtime.join(2).exit_code, 1)
             player.assert_called_once_with(client.return_value, "sneibarg", "Janky")
             player.return_value.ensure.assert_called_once_with()
 
     def test_runtime_failure_stops_before_opening_connections(self):
         config = AgentConfig.load(os.path.join(os.path.dirname(__file__), "..", "resources", "agent.yml"))
-        with patch("main.load_registry"), patch("main.KmPlayer") as player, patch("main.ConnectionCatalog.load") as catalog, patch("sys.stderr"):
+        with patch("som_agentic_player.runtime.RuntimeSession.load_registry"), patch("som_agentic_player.runtime.RuntimeSession.KmPlayer") as player, patch("som_agentic_player.runtime.RuntimeSession.ConnectionCatalog.load") as catalog, patch("sys.stderr"):
             player.return_value.ensure.side_effect = KmError("unavailable")
-            self.assertEqual(run_agent("AgentJanky", config), 1)
+            runtime = AgentRuntime("AgentJanky", config)
+            with self.assertRaises(KmError):
+                runtime.start().result(timeout=2)
+            self.assertEqual(runtime.join(2).exit_code, 1)
             catalog.assert_not_called()
 
     def test_player_routes_validate_names_and_use_configured_path(self):

@@ -5,11 +5,12 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from net.rest.KmAnswer import KmAnswer
-from play.LevelGoal import LevelGoal
-from play.LevelQuestion import LevelQuestion, MobileReading
-from memory.PlayClock import PlayClock
-from memory.CombatState import CombatState
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
+from som_agentic_player.play.LevelGoal import LevelGoal
+from som_agentic_player.play.LevelQuestion import LevelQuestion, MobileReading
+from som_agentic_player.play.KmSyntax import request_frame
+from som_agentic_player.memory.PlayClock import PlayClock
+from som_agentic_player.memory.CombatState import CombatState
 
 
 def _results(attempts):
@@ -42,13 +43,15 @@ class TestLevelQuestion(unittest.TestCase):
         self.assertNotIn("(som-prior-notch (bold))", text)
         self.assertIn("(som-risk-ceiling (cautious))", text)
         self.assertIn("(som-budget-minutes (0))", text)
-        self.assertIn('(*Mobile1 has (instance-of (Som-Mobile-Reading)) (som-mobile-name (goblin)))', text)
-        self.assertNotIn("(*Mobile1 has (instance-of (Som-Mobile-Reading)) (som-mobile-name (goblin)) (som-outlook", text)
+        reading = next(form for form in question.expressions() if form.startswith("(" + request_frame(question.request, "Mobile1") + " "))
+        self.assertIn("(som-mobile-name (goblin))", reading)
+        self.assertIn("(som-fresh (f))", reading)
+        self.assertNotIn("som-outlook", reading)
         self.assertIn("(som-outlook (safe))", text)
         self.assertIn("(som-fresh (t))", text)
         self.assertIn("(som-untried-exits ((:seq north)))", text)
         self.assertIn("(som-areas-known (t))", text)
-        self.assertIn("(the som-attempts of (the som-licensed-directive of *View))", text)
+        self.assertIn(f"(the som-attempts of (the som-licensed-directive of {request_frame(question.request, 'View')}))", text)
         self.assertNotIn("practice", text)
 
     def test_reads_a_sequence_of_attempts_and_a_yield(self):

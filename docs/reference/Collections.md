@@ -1,22 +1,9 @@
 # Collection Data
 
-The JSON files under `resources/collections` remain fixtures. Live agent, prompt, and memory documents come from `GET /api/v1/agents`, `GET /api/v1/agent-prompts`, and `GET /api/v1/agent-memory/{agentName}`.
+Agent identity and LLM prompts are served by `GET /api/v1/agents` and `GET /api/v1/agent-prompts`. Their JSON fixtures remain `resources/collections/SOMDB.Agents.json` and `SOMDB.Prompts.json`. The agent document keeps identity, persona, account/character names, enabled state, and ordinary tuning. Saved login settings remain in `resources/connections.json`; do not expose its credentials in logs.
 
-`SOMDB.Agents.json` is a JSON array of Mongo-style documents. Keep these names and shapes stable so the file can move into the `SOMDB` database collection `Agents` later:
+Pre-KM memory/world-knowledge persistence has been retired by user direction. `SOMDB.Memories.json`, the memory/knowledge REST clients and configuration, collection serializers/importers, and compatibility fallback paths have been removed. No old learned-state snapshots are migrated or preserved. The runtime does not read or write `/api/v1/agent-memory` or `/api/v1/agent-knowledge`. Existing companion-service database records are not touched by this repository change.
 
-- `_id.$oid` is the document id.
-- `name` is the local agent name used by `--agent`.
-- `accountName` is the account passed to `/api/auth/login`.
-- `characterName` selects a character from the login response.
-- `enabled` must be a boolean.
-- `description` is designer-facing text.
+WorkingMemory owns live state and the evidence journal; WorldKnowledge exposes local observation descriptions and typed KM queries. Learned evidence is transferred to the player's KM situation and exported through its scoped save endpoint. Step-11 runtime checkpoints preserve pending work and recovery state independently; these new checkpoints are not the retired collection format. See [Runtime Persistence](RuntimePersistence.md).
 
-Leave passwords, JWTs, and telnet hosts out of agent documents. Saved account passwords live in `resources/connections.json`, obfuscated with base64 the same way `springs-of-mud-ui` stores them. Deobfuscate a password only for the login call. Do not log it or write it back as plaintext.
-
-`SOMDB.Memories.json` is a JSON array of session snapshots. Look a document up by `agentName`, the same local name as `Agents.name`. One document belongs to one agent. Its sections are `players`, `agenticPlayers`, `mobiles`, `npcs`, `aggressiveMobiles`, `rooms`, `commands`, `considers`, and `conversations`. Nested names use camelCase, such as `roomName` and `helpText`. This collection is not world knowledge.
-
-Read this collection directly while it stays small. If it grows large, add a local query tool and use that tool before pasting documents into context.
-
-Memory command rows are historical descriptions, not a persisted availability grant. Current availability is observed again after login and remains in live session review only. Knowledge and memory retain the existing name/category/helpText wire shape.
-
-Session evidence, bootstrap acceptance requirements, stream IDs, and acknowledgment IDs remain live review data. They are omitted from both legacy REST bodies and are not recovered from the collection fixtures.
+The operator `memory` command returns a diagnostic review without writing a file. Agent, login, and prompt contracts are unchanged.

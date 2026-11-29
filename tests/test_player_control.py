@@ -11,9 +11,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from control.GameplayOutput import GameplayOutput
-from control.PlayerControl import PlayerControl
-from memory.WorkingMemory import WorkingMemory
+from som_agentic_player.control.GameplayOutput import GameplayOutput
+from som_agentic_player.control.PlayerControl import PlayerControl
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
 
 
 def _next_line(lines: queue.Queue):
@@ -156,29 +156,17 @@ class TestPlayerControl(unittest.TestCase):
         refused = PlayerControl(account=type("Account", (), {"logged_on": False})(), writer=lambda _text: None)
         self.assertEqual(refused.handle("bootstrap"), "Log on with an available character before bootstrap.")
 
-    def test_memory_writes_a_review_and_keeps_the_mode(self):
-        lines = queue.Queue()
-        replies = []
+    def test_memory_displays_review_without_writing_a_snapshot(self):
         memory = WorkingMemory()
         memory.remember_mobile("a goblin", aggressive=True)
+        control = PlayerControl(memory=memory)
         with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "review.json")
-            control = PlayerControl(reader=lambda: _next_line(lines), writer=replies.append, memory=memory, memory_path=path)
-            control.start()
-            try:
-                lines.put("memory")
-                self.assertTrue(_wait_for(lambda: f"Memory written to {path}." in replies))
-                self.assertEqual(control.mode, PlayerControl.IDLE)
-                document = json.loads(Path(path).read_text(encoding="utf-8"))
-                self.assertEqual(document["mobiles"][0]["name"], "a goblin")
-                self.assertTrue(document["mobiles"][0]["aggressive"])
-                lines.put("play")
-                self.assertTrue(_wait_for(lambda: control.mode == PlayerControl.PLAY))
-                lines.put(f"memory {directory}")
-                self.assertTrue(_wait_for(lambda: "Memory was not written: " in "".join(replies)))
-                self.assertEqual(control.mode, PlayerControl.PLAY)
-            finally:
-                self._finish(control, lines)
+            path = Path(directory) / "review.json"
+            document = json.loads(control.handle("memory"))
+            self.assertEqual(document["mobiles"][0]["name"], "a goblin")
+            self.assertEqual(control.mode, PlayerControl.IDLE)
+            self.assertEqual(control.handle("memory " + str(path)), PlayerControl.UNKNOWN_REPLY)
+            self.assertFalse(path.exists())
 
     def test_output_toggles_console_and_session_file(self):
         lines = queue.Queue()

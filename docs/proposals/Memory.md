@@ -1,3 +1,5 @@
+> User-directed revision: pre-KM memory/world-knowledge JSON persistence, REST snapshots, and migration adapters are removed. Prompts, login settings, and agent identity remain. KM-era recovery checkpoints are retained. This revision supersedes compatibility/migration language below.
+
 # Memory integration contract
 
 Updated: 2026-11-27. Status: proposed runtime contract; step 1 documentation complete.

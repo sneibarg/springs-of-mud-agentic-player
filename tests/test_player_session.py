@@ -6,9 +6,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from net.rest.AuthResponse import AuthResponse
-from net.telnet.PlayerSession import PlayerSession, build_logon_line
-from net.telnet.TelnetClient import TelnetClient, TelnetConfig
+from som_agentic_player.net.rest.AuthResponse import AuthResponse
+from som_agentic_player.net.telnet.PlayerSession import PlayerSession, build_logon_line
+from som_agentic_player.net.telnet.TelnetClient import TelnetClient, TelnetConfig
 
 
 class _FakeSocket:

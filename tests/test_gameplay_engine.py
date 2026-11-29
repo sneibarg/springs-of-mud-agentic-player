@@ -5,13 +5,13 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.WorkingMemory import WorkingMemory
-from net.rest.KmAnswer import KmAnswer
-from play.CommandChannel import CommandChannel, PromptTimeout
-from play.GameplayEngine import GameplayEngine
-from play.LevelGoal import LevelGoal
-from memory.PlayClock import PlayClock
-from play.WorldKnowledge import PlayerRecord, RoomSnapshot, WorldKnowledge
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
+from som_agentic_player.play.CommandChannel import CommandChannel, PromptTimeout
+from som_agentic_player.play.GameplayEngine import GameplayEngine
+from som_agentic_player.play.LevelGoal import LevelGoal
+from som_agentic_player.memory.PlayClock import PlayClock
+from som_agentic_player.play.WorldKnowledge import PlayerRecord, RoomSnapshot, WorldKnowledge
 
 
 class _Clock:
@@ -59,6 +59,7 @@ class _Km:
 
 class _Situation:
     def __init__(self, attempts="nil"):
+        self.name = "Player-test-Example"
         self.attempts = attempts
         self.queries = []
         self.assertions = []
@@ -234,6 +235,9 @@ class TestGameplayEngine(unittest.TestCase):
         self.assertEqual(client.pending, [])
         self.assertEqual(len(km.questions), 1)
         client.pending = ["A city guard arrives.", "<30hp 100m 100mv>"]
+        client.on_send["look"] = _LOOK
+        self.assertEqual(engine.step(), "look")
+        self.assertEqual(len(km.questions), 1)
         self.assertEqual(engine.step(), "")
         self.assertEqual(len(km.questions), 2)
 

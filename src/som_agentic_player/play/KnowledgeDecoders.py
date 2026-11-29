@@ -1,0 +1,126 @@
+from som_agentic_player.play import KmReader as km
+from som_agentic_player.play.AggressionAssessment import AggressionAssessment
+from som_agentic_player.play.AreaChoice import AreaChoice
+from som_agentic_player.play.CommandFact import CommandFact
+from som_agentic_player.play.GearRecovery import GearRecovery
+from som_agentic_player.play.GearStep import GearStep
+from som_agentic_player.play.MobileDestination import MobileDestination
+from som_agentic_player.play.RoutePlan import RoutePlan
+from som_agentic_player.play.RouteStep import RouteStep
+
+
+def references(node):
+    values = km.sequence(node)
+    return tuple(km.reference(item) for item in values) if values is not None else None
+
+
+def commands(answers):
+    index, projected = map(km.value, answers[-2:])
+    ids = references(index)
+    if ids is None:
+        return "nil", None
+    values = km.sequence(projected)
+    if values is None:
+        if ids:
+            raise ValueError("Command projection is missing indexed rows")
+        values = ()
+    result = []
+    for item in values:
+        identifier, name, category, help_text, allowed = km.row(item, 5)
+        result.append(CommandFact(km.reference(identifier), km.text(name), km.text(category, optional=True), km.text(help_text, optional=True), km.boolean(allowed)))
+    if tuple(row.frame for row in result) != ids:
+        raise ValueError("Command projection membership/order changed")
+    return "value" if result else "empty", tuple(result)
+
+
+def area(answers):
+    index, fitting, selected = map(km.value, answers[-3:])
+    ids = references(index)
+    candidates = references(fitting)
+    if selected is None:
+        return ("empty" if ids == () or candidates == () else "nil"), None
+    identifier, name, low, high = km.row(selected, 4)
+    if identifier is None:
+        return ("empty" if ids == () or candidates == () else "nil"), None
+    identifier = km.reference(identifier)
+    if ids is None or candidates is None or identifier not in ids or identifier not in candidates:
+        raise ValueError("Selected area is outside the query candidates")
+    return "value", AreaChoice(identifier, km.text(name, optional=True), km.integer(low, optional=True), km.integer(high, optional=True))
+
+
+def route(answers):
+    exits, projected = map(km.value, answers[-2:])
+    ids = references(exits)
+    if ids is None:
+        return "nil", None
+    values = km.sequence(projected)
+    if values is None:
+        values = () if not ids else None
+    if values is None:
+        raise ValueError("Route details are missing")
+    result = []
+    for item in values:
+        identifier, direction, destination, opened, unlocked = km.row(item, 5)
+        direction = km.text(direction)
+        if direction not in {"north", "south", "east", "west", "up", "down"}:
+            raise ValueError("Unknown route direction")
+        result.append(RouteStep(km.reference(identifier), direction, km.reference(destination, optional=True), km.boolean(opened), km.boolean(unlocked)))
+    if tuple(step.frame for step in result) != ids:
+        raise ValueError("Route details do not match the route")
+    return "value" if result else "empty", RoutePlan(tuple(result))
+
+
+def mobile(answers):
+    status, target, destination, route, needed = map(km.value, answers[-5:])
+    state = km.text(status, optional=True)
+    if state not in {None, "ready", "needs-goal", "needs-progress", "unsupported-goal", "incomplete", "stale", "met"}:
+        raise ValueError("Unknown mobile search status")
+    result = MobileDestination(state, km.reference(target, optional=True), km.reference(destination, optional=True), references(route), references(needed))
+    if state == "met":
+        return "complete", result
+    if state != "ready":
+        return state if state in {"stale", "unsupported-goal"} else "incomplete", result
+    if result.encounter_frame is not None:
+        if result.room_frame is None or result.route_frames is None:
+            raise ValueError("Selected mobile has no supported destination/route")
+        return "value", result
+    return "incomplete" if result.evidence_needed else "nil", result
+
+
+def aggression(answers):
+    values = [references(km.value(answer)) for answer in answers[-4:]]
+    result = AggressionAssessment(*values)
+    if any(value is None for value in values):
+        return "incomplete", result
+    return "value" if result.wanderers else "empty", result
+
+
+def gear(answers):
+    status, strategy, projected, next_step, cost, final = map(km.value, answers[-6:])
+    state = km.text(status, optional=True)
+    if state is not None and state not in {"incomplete", "stale", "unsupported-goal", "inconsistent", "invalid", "needs-gear-evidence", "incompatible-goals", "blocked", "planned", "complete"}:
+        raise ValueError("Unknown gear planning status")
+    ids = references(strategy)
+    rows = km.sequence(projected) if ids is not None else None
+    if ids == () and rows is None:
+        rows = ()
+    steps = None
+    if rows is not None:
+        steps = []
+        for item in rows:
+            identifier, kind, piece, source, route, coins = km.row(item, 6)
+            kind = km.text(kind, optional=True)
+            if kind not in {"travel", "take", "buy", "loot", "defeat-loot", "equip"}:
+                raise ValueError("Unknown proposed gear step")
+            steps.append(GearStep(km.reference(identifier), kind, km.reference(piece, optional=True), km.reference(source, optional=True), references(route), km.integer(coins, optional=True)))
+        steps = tuple(steps)
+    if ids is not None and (steps is None or tuple(step.frame for step in steps) != ids):
+        raise ValueError("Gear details differ from the strategy")
+    following = km.reference(next_step, optional=True)
+    if following is not None and (not steps or steps[0].frame != following):
+        raise ValueError("Next gear step differs from the strategy")
+    if state == "complete" and steps != ():
+        raise ValueError("Completed gear recovery must have an explicit empty strategy")
+    if state == "planned" and not steps:
+        raise ValueError("Planned gear recovery has no proposed steps")
+    return state or "nil", GearRecovery(state, steps, following, km.integer(cost, optional=True), km.reference(final, optional=True))

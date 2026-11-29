@@ -5,12 +5,12 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from net.AccountSession import AccountSession
-from net.rest.AuthClient import AuthClient
-from net.rest.ConnectionCatalog import ConnectionCatalog
-from net.rest.SavedConnection import SavedConnection, obfuscate_password
-from net.telnet.PlayerSession import PlayerSession
-from net.telnet.TelnetClient import TelnetConfig
+from som_agentic_player.net.AccountSession import AccountSession
+from som_agentic_player.net.rest.AuthClient import AuthClient
+from som_agentic_player.net.rest.ConnectionCatalog import ConnectionCatalog
+from som_agentic_player.net.rest.SavedConnection import SavedConnection, obfuscate_password
+from som_agentic_player.net.telnet.PlayerSession import PlayerSession
+from som_agentic_player.net.telnet.TelnetClient import TelnetConfig
 
 
 class _Response:

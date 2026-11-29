@@ -7,14 +7,14 @@ from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from agent.Agent import Agent
-from main import _run_initial_bootstrap
-from net.AccountSession import AccountSession
-from net.rest.AuthClient import AuthClient
-from net.rest.ConnectionCatalog import ConnectionCatalog
-from net.rest.SavedConnection import SavedConnection, obfuscate_password
-from net.telnet.PlayerSession import PlayerSession
-from net.telnet.TelnetClient import TelnetConfig
+from som_agentic_player.agent.Agent import Agent
+from som_agentic_player.runtime.RuntimeSession import _run_initial_bootstrap
+from som_agentic_player.net.AccountSession import AccountSession
+from som_agentic_player.net.rest.AuthClient import AuthClient
+from som_agentic_player.net.rest.ConnectionCatalog import ConnectionCatalog
+from som_agentic_player.net.rest.SavedConnection import SavedConnection, obfuscate_password
+from som_agentic_player.net.telnet.PlayerSession import PlayerSession
+from som_agentic_player.net.telnet.TelnetClient import TelnetConfig
 
 
 class _Response:
@@ -66,10 +66,9 @@ class TestInitialBootstrap(unittest.TestCase):
         def post(url, json, timeout):
             return _Response({"id": "account-1", "accountName": "sneibarg", "playerCharacterList": [{"id": "char-2", "name": "Janky"}]}, {"Authorization": "jwt-token"})
 
-        stdout = io.StringIO()
-        with redirect_stdout(stdout):
-            started = _run_initial_bootstrap(_account(post), _catalog(), _agent(), lambda: calls.append("bootstrap") or True)
-        text = stdout.getvalue()
+        events = []
+        started = _run_initial_bootstrap(_account(post), _catalog(), _agent(), lambda: calls.append("bootstrap") or True, emit=lambda kind, message: events.append((kind, message)))
+        text = "\n".join(message for kind, message in events)
         self.assertTrue(started)
         self.assertEqual(calls, ["bootstrap"])
         self.assertIn("Connected as sneibarg.", text)
@@ -79,12 +78,11 @@ class TestInitialBootstrap(unittest.TestCase):
     def test_missing_connection_does_not_bootstrap(self):
         agent = Agent(id="1", name="AgentJanky", account_name="missing", character_name="Janky")
         calls = []
-        stderr = io.StringIO()
-        with redirect_stderr(stderr):
-            started = _run_initial_bootstrap(_account(lambda url, json, timeout: None), _catalog(), agent, lambda: calls.append("bootstrap") or True)
+        events = []
+        started = _run_initial_bootstrap(_account(lambda url, json, timeout: None), _catalog(), agent, lambda: calls.append("bootstrap") or True, emit=lambda kind, message: events.append((kind, message)))
         self.assertFalse(started)
         self.assertEqual(calls, [])
-        self.assertIn("No saved connection for account 'missing'.", stderr.getvalue())
+        self.assertIn(("error", "No saved connection for account 'missing'."), events)
 
     def test_unavailable_character_does_not_bootstrap(self):
         def post(url, json, timeout):

@@ -7,11 +7,11 @@ from dataclasses import asdict
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.PendingAction import PendingAction
-from memory.PlaySession import PlaySession
-from memory.WorkingMemory import WorkingMemory
-from play.MemoryObservation import parse_score
-from util.SharedUtil import SharedUtil
+from som_agentic_player.memory.PendingAction import PendingAction
+from som_agentic_player.memory.PlaySession import PlaySession
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.MemoryObservation import parse_score
+from som_agentic_player.util.SharedUtil import SharedUtil
 
 
 class TestPlaySession(unittest.TestCase):
@@ -43,16 +43,6 @@ class TestPlaySession(unittest.TestCase):
         restored.room.exits.clear()
         self.assertEqual(session.room.exits, ["north", "east"])
 
-    def test_live_state_stays_out_of_legacy_documents_and_is_not_restored_from_them(self):
-        memory = WorkingMemory()
-        memory.session.note_score(3, 4, 200, 5, 40, "fighting")
-        memory.session.room.observe("Temple", ["north"])
-        memory.session.pending_action = PendingAction("kill wolf")
-        document = memory.to_collection("Example")
-        self.assertNotIn("session", document)
-        document["session"] = memory.session.to_review()
-        restored = WorkingMemory.from_collection(document)
-        self.assertEqual(restored.session.to_review(), PlaySession().to_review())
 
     def test_clear_discards_live_state_and_instances_do_not_share_it(self):
         memory = WorkingMemory()

@@ -5,9 +5,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from play.HelpReader import parse_command_names, parse_help
-from play.WorldKnowledge import PlayerRecord
-from play.WorldReader import parse_areas, parse_room, parse_who
+from som_agentic_player.play.HelpReader import parse_command_names, parse_help
+from som_agentic_player.play.WorldKnowledge import PlayerRecord
+from som_agentic_player.play.WorldReader import parse_areas, parse_room, parse_who
 
 
 

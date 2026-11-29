@@ -9,11 +9,11 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from agent.AgentConfig import AgentConfig
-from net.rest.OllamaClient import OllamaClient
-from net.rest.PromptClient import PromptClient
-from play.Bootstrapper import Bootstrapper
-from prompt.PromptCollection import PromptCollection
+from som_agentic_player.agent.AgentConfig import AgentConfig
+from som_agentic_player.net.rest.OllamaClient import OllamaClient
+from som_agentic_player.net.rest.PromptClient import PromptClient
+from som_agentic_player.play.Bootstrapper import Bootstrapper
+from som_agentic_player.prompt.PromptCollection import PromptCollection
 from tests.live_session import QUIT_PHRASE, require_live_play
 
 

@@ -6,8 +6,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from net.rest.OllamaClient import OllamaClient, OllamaError
-from prompt.PromptCollection import PromptCollection
+from som_agentic_player.net.rest.OllamaClient import OllamaClient, OllamaError
+from som_agentic_player.prompt.PromptCollection import PromptCollection
 
 
 ROOT = Path(__file__).resolve().parents[1]

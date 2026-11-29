@@ -220,9 +220,6 @@ __marimo__/
 .idea
 .idea/*
 
-# Session review written by the memory control command
-working-memory.json
-
 # Gameplay transcript written by the output control command
 session.txt
 
@@ -231,3 +228,6 @@ log/
 
 # Live working-memory reviews written by tests
 tests/output/
+
+# Runtime-owned identity-bound checkpoints
+state/checkpoints/

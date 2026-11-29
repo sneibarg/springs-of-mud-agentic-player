@@ -8,10 +8,10 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.Conversation import Conversation
-from memory.WorkingMemory import WorkingMemory
-from play.MemoryObservation import absorb_world, observe_line
-from play.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
+from som_agentic_player.memory.Conversation import Conversation
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.MemoryObservation import observe_line
+from som_agentic_player.play.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
 
 
 
@@ -35,16 +35,6 @@ class TestAuras(unittest.TestCase):
         self.assertEqual(review["npcs"][0]["auras"], ["Golden Aura"])
         self.assertEqual(review["players"][0]["auras"], ["Red Aura", "Pink Aura"])
 
-    def test_absorb_copies_aura_lists(self):
-        knowledge = WorldKnowledge()
-        knowledge.remember_player(PlayerRecord(name="Fizban", level=60, race="Human", character_class="IMP", room_name="Altar", auras=["White Aura"]))
-        knowledge.remember_mobile(BeingRecord(name="A healer", kind="mobile", pose="here", room_name="Altar", auras=["Red Aura", "White Aura"]))
-        knowledge.remember_npc(BeingRecord(name="Hassan", kind="npc", pose="here", room_name="Temple", auras=["Golden Aura"]))
-        memory = WorkingMemory()
-        absorb_world(memory, knowledge)
-        self.assertEqual(memory.being_named("Fizban").auras, ["White Aura"])
-        self.assertEqual(memory.being_named("A healer").auras, ["Red Aura", "White Aura"])
-        self.assertEqual(memory.being_named("Hassan").auras, ["Golden Aura"])
 
     def test_a_fighting_line_keeps_the_aura_and_drops_other_prefixes(self):
         memory = WorkingMemory()

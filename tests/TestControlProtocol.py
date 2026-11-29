@@ -13,11 +13,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from cli.ControlClient import ControlClient
-from cli.ControlProtocol import UNKNOWN_COMMAND, accepted_command, read_reply
-from cli.__main__ import main
-from control.PlayerControl import PlayerControl
-from net.local.ControlServer import ControlServer
+from som_agentic_player.cli.ControlClient import ControlClient
+from som_agentic_player.cli.ControlProtocol import UNKNOWN_COMMAND, accepted_command, read_reply
+from som_agentic_player.cli.__main__ import main
+from som_agentic_player.control.PlayerControl import PlayerControl
+from som_agentic_player.net.local.ControlServer import ControlServer
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,11 +37,11 @@ def _imported_roots(path: Path) -> set[str]:
 
 class TestControlProtocol(unittest.TestCase):
     def test_transport_modules_import_only_the_socket_stack(self):
-        src = ROOT / "src"
+        src = ROOT / "src" / "som_agentic_player"
         self.assertEqual(_imported_roots(src / "cli" / "ControlProtocol.py"), {"typing"})
-        self.assertEqual(_imported_roots(src / "cli" / "ControlClient.py"), {"socket", "cli"})
-        self.assertEqual(_imported_roots(src / "cli" / "__main__.py"), {"argparse", "sys", "cli"})
-        self.assertEqual(_imported_roots(src / "net" / "local" / "ControlServer.py"), {"socket", "threading", "cli"})
+        self.assertEqual(_imported_roots(src / "cli" / "ControlClient.py"), {"socket", "som_agentic_player"})
+        self.assertEqual(_imported_roots(src / "cli" / "__main__.py"), {"argparse", "sys", "som_agentic_player"})
+        self.assertEqual(_imported_roots(src / "net" / "local" / "ControlServer.py"), {"socket", "threading", "som_agentic_player"})
 
     def test_only_known_command_shapes_are_accepted(self):
         self.assertEqual(accepted_command("  PLAY  "), "play")
@@ -51,7 +51,7 @@ class TestControlProtocol(unittest.TestCase):
         self.assertEqual(accepted_command("connect Springs Of MUD"), "connect Springs Of MUD")
         self.assertEqual(accepted_command("LOGON Example"), "logon Example")
         self.assertEqual(accepted_command("memory"), "memory")
-        self.assertEqual(accepted_command("memory my review.json"), "memory my review.json")
+        self.assertIsNone(accepted_command("memory my review.json"))
         self.assertEqual(accepted_command("output"), "output")
         self.assertEqual(accepted_command("output ON"), "output on")
         self.assertEqual(accepted_command("output file"), "output file")
@@ -77,7 +77,7 @@ class TestControlProtocol(unittest.TestCase):
         self.assertEqual(control.handle("idle"), PlayerControl.IDLE_REPLY)
 
     def test_client_refuses_an_unknown_command_before_connecting(self):
-        with mock.patch("cli.ControlClient.socket.socket", side_effect=AssertionError("socket opened")):
+        with mock.patch("som_agentic_player.cli.ControlClient.socket.socket", side_effect=AssertionError("socket opened")):
             error = StringIO()
             with redirect_stderr(error):
                 code = main(["dance"])
@@ -102,7 +102,7 @@ class TestControlProtocol(unittest.TestCase):
         self.assertEqual(error.getvalue().strip(), f"Control is not listening on 127.0.0.1:{port}.")
 
     def test_usage_does_not_connect(self):
-        with mock.patch("cli.ControlClient.socket.socket", side_effect=AssertionError("socket opened")):
+        with mock.patch("som_agentic_player.cli.ControlClient.socket.socket", side_effect=AssertionError("socket opened")):
             error = StringIO()
             with redirect_stderr(error):
                 code = main([])

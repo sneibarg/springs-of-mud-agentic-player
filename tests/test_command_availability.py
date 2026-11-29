@@ -9,18 +9,18 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from main import _begin_play
-from memory.KnownCommand import KnownCommand
-from memory.PlaySession import PlaySession
-from memory.WorkingMemory import WorkingMemory
-from play.Bootstrapper import Bootstrapper
-from play.CommandAvailability import restore_commands
-from play.CommandSituation import assert_learned, available_commands
-from play.GameplayEngine import GameplayEngine
-from play.HelpReader import parse_command_names
-from memory.PlayClock import PlayClock
-from play.PlayError import PromptTimeout
-from play.WorldKnowledge import HelpTopic, WorldKnowledge
+from som_agentic_player.runtime.RuntimeSession import _begin_play
+from som_agentic_player.memory.KnownCommand import KnownCommand
+from som_agentic_player.memory.PlaySession import PlaySession
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.Bootstrapper import Bootstrapper
+from som_agentic_player.play.CommandAvailability import restore_commands
+from som_agentic_player.play.CommandSituation import assert_learned, available_commands
+from som_agentic_player.play.GameplayEngine import GameplayEngine
+from som_agentic_player.play.HelpReader import parse_command_names
+from som_agentic_player.memory.PlayClock import PlayClock
+from som_agentic_player.play.PlayError import PromptTimeout
+from som_agentic_player.play.WorldKnowledge import HelpTopic, WorldKnowledge
 from tests.test_command_situation import _Player
 from tests.test_gameplay_engine import _channel, _engine, _Km, _QueueClient
 
@@ -149,11 +149,11 @@ class TestCommandAvailability(unittest.TestCase):
         account = SimpleNamespace(logged_on=True, character=SimpleNamespace(id="c", name="Example"), auth_client=None, session=SimpleNamespace(client=client))
         knowledge = WorldKnowledge()
         knowledge.remember_command("north", category="movement")
-        body = knowledge.to_document(character_id="c", character_name="Example", agent_name="Agent")
+        body = knowledge.to_checkpoint()
         memory = WorkingMemory()
         result_engine = object()
-        with patch("main._load_knowledge", return_value=(body, True)), patch("main._play_engine", return_value=result_engine) as build, redirect_stdout(io.StringIO()):
-            result = _begin_play(account, None, None, SimpleNamespace(telnet_replace_existing="Y"), memory, None, False)
+        with patch("som_agentic_player.runtime.RuntimeSession._play_engine", return_value=result_engine) as build, redirect_stdout(io.StringIO()):
+            result = _begin_play(account, None, None, SimpleNamespace(telnet_replace_existing="Y"), memory, checkpoint_knowledge=knowledge)
         self.assertIs(result, result_engine)
         self.assertEqual(client.sent, ["commands"])
         self.assertIs(build.call_args.kwargs["channel"].client, client)

@@ -5,8 +5,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from agent.Agent import Agent
-from net.rest.AgentClient import AgentClient, AgentStoreError
+from som_agentic_player.agent.Agent import Agent
+from som_agentic_player.net.rest.AgentClient import AgentClient, AgentStoreError
 
 
 class _Response:

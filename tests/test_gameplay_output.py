@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from control.GameplayOutput import GameplayOutput, is_authentication_detail
-from net.telnet.TelnetClient import TelnetClient, TelnetConfig
+from som_agentic_player.control.GameplayOutput import GameplayOutput, is_authentication_detail
+from som_agentic_player.net.telnet.TelnetClient import TelnetClient, TelnetConfig
 
 
 LOGON = 'logon {"accountId":"account-1","characterId":"char-1","characterName":"Example"}'

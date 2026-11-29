@@ -8,9 +8,9 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.Conversation import Conversation
-from memory.WorkingMemory import WorkingMemory
-from play.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
+from som_agentic_player.memory.Conversation import Conversation
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
 
 
 

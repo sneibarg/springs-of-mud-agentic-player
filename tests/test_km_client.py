@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from net.rest.KmClient import KmClient, KmError
+from som_agentic_player.net.rest.KmClient import KmClient, KmError
 
 
 class _Response:

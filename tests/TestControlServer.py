@@ -13,11 +13,11 @@ from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from cli.ControlClient import ControlClient
-from cli.ControlProtocol import UNKNOWN_COMMAND, accepted_command, read_reply
-from cli.__main__ import main
-from control.PlayerControl import PlayerControl
-from net.local.ControlServer import ControlServer
+from som_agentic_player.cli.ControlClient import ControlClient
+from som_agentic_player.cli.ControlProtocol import UNKNOWN_COMMAND, accepted_command, read_reply
+from som_agentic_player.cli.__main__ import main
+from som_agentic_player.control.PlayerControl import PlayerControl
+from som_agentic_player.net.local.ControlServer import ControlServer
 
 
 ROOT = Path(__file__).resolve().parents[1]

@@ -153,7 +153,7 @@ Standard: Operator Control. `memory` writes `working-memory.json` or `memory <pa
 
 Proposed change: leave this command on `write_review`. It does not call `MemoryClient` or `write_collection`.
 
-### `tests/test_memory_client.py` and `tests/test_working_memory.py`
+### `tests/test_runtime_persistence.py` and `tests/test_working_memory.py`
 
 Standard: Testing. Add a client test with an injected request: the quoted URL, ignore-case name check, omitted `savedAt`, 404 as `None`, and a status error that omits the body. Extend `tests/test_working_memory.py` so `from_collection` restores a `to_collection` document and ignores `savedAt`.
 
@@ -198,7 +198,7 @@ Standard: World Knowledge API. `_save_knowledge` already reports a failed save a
 
 Proposed change: construct `KnowledgeClient` with the modulith origin. Keep the save after bootstrap.
 
-### `tests/test_knowledge_client.py`
+### `tests/test_world_knowledge.py`
 
 Standard: Testing. `test_document_round_trip` builds a player and a room and does not set auras.
 
@@ -271,7 +271,7 @@ Importer: `tests/test_bootstrapper.py` imports `Bootstrapper`, `CategoryLesson`,
 
 ### Tests with more than one class that has methods
 
-Standard: Coding Conventions and Testing. A move of a `TestCase` changes the module the Testing section tells the operator to run. Private fakes named `_Response` live in `tests/test_account_session.py`, `tests/test_auth_client.py`, `tests/test_knowledge_client.py`, and `tests/test_ollama_client.py`. Private fakes named `_Client` live in `tests/test_account_session.py` and `tests/test_command_categorizer.py`. Each would be filed under the type name, and those two names are not unique under `tests/`. That collision blocks the move.
+Standard: Coding Conventions and Testing. A move of a `TestCase` changes the module the Testing section tells the operator to run. Private fakes named `_Response` live in `tests/test_account_session.py`, `tests/test_auth_client.py`, `tests/test_world_knowledge.py`, and `tests/test_ollama_client.py`. Private fakes named `_Client` live in `tests/test_account_session.py` and `tests/test_command_categorizer.py`. Each would be filed under the type name, and those two names are not unique under `tests/`. That collision blocks the move.
 
 The `TestCase` types have unique names. Proposed files and the Testing commands that would change:
 

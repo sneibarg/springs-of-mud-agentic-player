@@ -8,7 +8,7 @@ Game identity and persona live in the `Agents` collection. The runtime reads age
 
 Add Python for the runtime: collection loading, auth, the telnet session, and later the decision loop. Put ordinary agent tuning in the collection document.
 
-The companion server is `springs-of-mud-server`. The login and telnet behavior follows `springs-of-mud-ui/src/net`. Agent, prompt, memory, and knowledge documents are served by som-server-modulith.
+The companion server is `springs-of-mud-server`. The login and telnet behavior follows `springs-of-mud-ui/src/net`. Agent and prompt documents are served by som-server-modulith. Learned gameplay memory/knowledge uses KM and runtime recovery checkpoints; the pre-KM JSON/REST snapshot stores have been removed.
 
 Do not update any other repository to meet the requirements of the current iteration. That includes som-server-modulith, springs-of-mud-server, springs-of-mud-ui, springs-of-mud-designer, and every other checkout. Implement the iteration in this runtime. Read those repositories when you need a contract. Leave their source, tests, config, and builds unchanged unless the user explicitly asks for a change in that repository. A missing field or endpoint on a companion service is a gap to report. It is not permission to edit that service in this iteration.
 
@@ -42,6 +42,6 @@ Open a reference when the work touches that area.
 - Do not update another repository to meet the requirements of the current iteration. Implement the change in this runtime. Leave som-server-modulith, springs-of-mud-server, springs-of-mud-ui, springs-of-mud-designer, and every other checkout unchanged unless the user explicitly asks for that repository to change.
 - Keep persona, account name, character name, and enabled state on the agent document served by `GET /api/v1/agents`. `SOMDB.Agents.json` remains the unit-test fixture.
 - Keep the login request and the telnet `logon` line compatible with `springs-of-mud-ui` and `springs-of-mud-server`.
-- The cutover from the JSON snapshots is these REST clients. A live Mongo client is still out of scope. The database name `SOMDB` and collection name `Agents` stay in config.
+- Agent and prompt REST clients remain; do not restore the retired memory/knowledge snapshot clients or collection serializers. A live Mongo client is still out of scope. The database name `SOMDB` and collection name `Agents` stay in config.
 - Do not commit passwords, tokens, or local `.env` files.
 - Avoid broad refactors of the telnet byte parser unless a test covers the negotiation change.

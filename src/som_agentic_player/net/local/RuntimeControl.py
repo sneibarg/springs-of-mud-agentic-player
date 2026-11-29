@@ -1,0 +1,22 @@
+from som_agentic_player.runtime.AgentRuntime import AgentRuntime
+
+
+class RuntimeControl:
+    """Translate the existing control socket's synchronous replies to worker requests."""
+
+    def __init__(self, runtime: AgentRuntime):
+        self.runtime = runtime
+
+    def handle(self, command: str) -> str:
+        try:
+            status = self.runtime.status()
+            if status.state not in ("starting", "running"):
+                return "Agent runtime is unavailable."
+            if command in ("play", "bootstrap") and not status.logged_on:
+                return f"Log on with an available character before {command}."
+            future = self.runtime.submit(command)
+            if command in ("idle", "play", "bootstrap") and not future.done():
+                return command.capitalize() + "."
+            return future.result()
+        except Exception:
+            return "Agent runtime is unavailable."

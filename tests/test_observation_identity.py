@@ -7,21 +7,21 @@ from dataclasses import asdict
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.RoomExit import RoomExit
-from memory.SessionBeing import SessionBeing
-from memory.SessionItem import SessionItem
-from memory.SessionRoom import SessionRoom
-from memory.PlayClock import PlayClock
-from memory.WorkingMemory import WorkingMemory
-from play.GameplayEngine import GameplayEngine
-from play.Bootstrapper import Bootstrapper
-from play.MemoryObservation import apply_room_observation, observe_line
-from play.WorldReader import parse_room
-from play.WorldKnowledge import PlayerRecord
+from som_agentic_player.memory.RoomExit import RoomExit
+from som_agentic_player.memory.SessionBeing import SessionBeing
+from som_agentic_player.memory.SessionItem import SessionItem
+from som_agentic_player.memory.SessionRoom import SessionRoom
+from som_agentic_player.memory.PlayClock import PlayClock
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.GameplayEngine import GameplayEngine
+from som_agentic_player.play.Bootstrapper import Bootstrapper
+from som_agentic_player.play.MemoryObservation import apply_room_observation, observe_line
+from som_agentic_player.play.WorldReader import parse_room
+from som_agentic_player.play.WorldKnowledge import PlayerRecord
 from tests.test_gameplay_engine import _channel, _engine, _Km, _QueueClient
 from tests.test_bootstrapper import _Model
-from prompt.Prompt import Prompt
-from util.SharedUtil import SharedUtil
+from som_agentic_player.prompt.Prompt import Prompt
+from som_agentic_player.util.SharedUtil import SharedUtil
 
 
 class TestObservationIdentity(unittest.TestCase):
@@ -85,11 +85,14 @@ class TestObservationIdentity(unittest.TestCase):
         self.assertEqual(engine.memory.session.room.name, "The Temple of Mota")
         self.assertEqual(engine.memory.session.room.exits, ["north"])
 
-    def test_unprompted_speech_does_not_stall_the_gameplay_loop(self):
+    def test_unprompted_speech_waits_for_its_closing_prompt_before_deciding(self):
         client = _QueueClient()
         client.pending = ["Marcus tells you 'Hello.'"]
         client.on_send["save"] = ["Saved.", "<30hp 100m 100mv>"]
         engine = _engine(client, _Km('((:args checkpoint other save ""))'), room_current=True, clock=PlayClock(score_count=1, level=1))
+        self.assertEqual(engine.step(), "")
+        self.assertEqual(client.sent, [])
+        client.pending = ["<30hp 100m 100mv>"]
         self.assertEqual(engine.step(), "save")
         self.assertEqual(engine.memory.session.observation_lines, [])
 
@@ -252,18 +255,6 @@ class TestObservationIdentity(unittest.TestCase):
         entry = RoomExit.from_json({"direction": "north", "roomId": room.room_id, "requiresOpen": False})
         self.assertIs(entry.requires_open, False)
 
-    def test_legacy_snapshot_keeps_duplicate_rows_but_never_claims_to_restore_ids(self):
-        memory = WorkingMemory()
-        memory.observe_room("Corridor", beings=[SessionBeing("rat", "mobile"), SessionBeing("rat", "mobile")])
-        memory.observe_room("Corridor", new_visit=True)
-        document = json.loads(json.dumps(memory.to_collection("Example")))
-        self.assertNotIn("roomId", document["rooms"][0])
-        self.assertNotIn("beingId", document["mobiles"][0])
-        self.assertNotIn("roomExits", document)
-        restored = WorkingMemory.from_collection(document)
-        self.assertEqual(len(restored.beings_named("rat")), 2)
-        self.assertEqual(len(restored.rooms_named("Corridor")), 2)
-        self.assertEqual(restored.current_beings(), [])
 
     def test_partial_room_observation_cannot_clear_an_unobserved_section(self):
         memory = WorkingMemory()

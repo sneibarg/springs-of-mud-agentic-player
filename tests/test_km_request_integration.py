@@ -1,0 +1,130 @@
+"""Opt-in, socket-free evaluation against the local companion engine, read-only."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from som_agentic_player.memory.InferenceRequest import InferenceRequest
+from som_agentic_player.memory.PlayClock import PlayClock
+from som_agentic_player.play.AggressionQuestion import AggressionQuestion
+from som_agentic_player.play.KmSyntax import frame, now_has, request_frame, seq
+from som_agentic_player.play.LevelGoal import LevelGoal
+from som_agentic_player.play.LevelQuestion import LevelQuestion, MobileReading
+from som_agentic_player.play.RegearQuestion import RegearQuestion
+from som_agentic_player.play.RouteQuestion import RouteQuestion
+from som_agentic_player.play import KnowledgeQuestions as typed
+from som_agentic_player.play import KnowledgeDecoders as decode
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
+
+
+@unittest.skipUnless(os.environ.get("SOM_KM_SOURCE"), "Set SOM_KM_SOURCE to the read-only companion checkout for actual KM evaluation")
+class TestKmRequestIntegration(unittest.TestCase):
+    def test_changed_score_presence_map_aggression_and_gear_in_one_retained_session(self):
+        source = Path(os.environ["SOM_KM_SOURCE"]).resolve()
+        cache = Path.home() / ".m2/repository/org/clojure"
+        jars = [cache / "clojure/1.12.6/clojure-1.12.6.jar", cache / "data.json/2.5.2/data.json-2.5.2.jar", cache / "spec.alpha/0.5.238/spec.alpha-0.5.238.jar", cache / "core.specs.alpha/0.4.74/core.specs.alpha-0.4.74.jar"]
+        self.assertTrue(all(path.is_file() for path in jars), "Actual KM test needs the cached companion dependencies")
+        player = "Player-Freshness-Test"
+        request = lambda kind: InferenceRequest.create(kind, player_name=player, session_id="integration")
+        goal = LevelGoal(2, "steady", 0)
+        clock = PlayClock(start_level=1, level=1, exp_to_level=1000, exp_span=1000, score_count=1, saves=1)
+        first = LevelQuestion(goal, clock, [MobileReading("rat", "safe", True)], ["north"], areas_known=True, flee_hp=20, request=request("level"))
+        empty = LevelQuestion(goal, first.clock, [], ["north"], areas_known=True, flee_hp=20, request=request("level"))
+        clock.level = 2
+        second = LevelQuestion(goal, clock, [], ["north"], areas_known=True, flee_hp=20, request=request("level"))
+        before = first.expressions() + [f"(the som-current-level-as-fraction of {request_frame(first.request, 'View')})"]
+        after = second.expressions() + [f"(the som-current-level-as-fraction of {request_frame(second.request, 'View')})", f"(the som-reading of {request_frame(second.request, 'Clock')})"]
+        room_a, room_b = (frame(player, "room", identifier) for identifier in ("A", "B"))
+        exit_a = frame(player, "exit", "edge")
+        mobile = frame(player, "encounter", "rat")
+        setup = [now_has(room_a, [("instance-of", "Som-Explored-Room"), ("som-room-exit", seq([exit_a]))]), now_has(room_b, [("instance-of", "Som-Explored-Room"), ("som-room-exit", seq([]))]), now_has(exit_a, [("instance-of", "Som-Room-Exit"), ("som-exit-direction", "north"), ("som-exit-to", room_b)]), now_has("*" + player, [("som-explored-room", seq([room_a, room_b]))])]
+        route_before = RouteQuestion("A", "B", request=request("route"))
+        route_after = RouteQuestion("A", "B", request=request("route"))
+        aggression_before = AggressionQuestion("A", "B", request=request("aggression"))
+        aggression_after = AggressionQuestion("A", "B", request=request("aggression"))
+        sword = frame(player, "gear", "sword")
+        gear_setup = [now_has(sword, [("instance-of", "Som-Gear-Piece"), ("som-short", '"sword"'), ("som-worn-slot", "wield"), ("som-gear-usable", "t")]), now_has("*Observed1", [("instance-of", "Som-Gear-State"), ("som-gear-confirmed", "t"), ("som-gear-owned", seq([])), ("som-gear-equipped", seq([])), ("som-gear-coins", "10"), ("som-gear-room", room_a), ("som-level", "1")]), now_has("*" + player, [("som-gear-state", "*Observed1"), ("som-known-gear-source", seq([]))])]
+        equipped = [now_has("*Observed2", [("instance-of", "Som-Gear-State"), ("som-gear-confirmed", "t"), ("som-gear-owned", seq([sword])), ("som-gear-equipped", seq([sword])), ("som-gear-coins", "10"), ("som-gear-room", room_a), ("som-level", "1")]), now_has("*" + player, [("som-gear-state", "*Observed2")])]
+        regear_before = RegearQuestion(["sword"], request=request("regear"))
+        regear_after = RegearQuestion(["sword"], request=request("regear"))
+        scenarios = [{"label": "level-before", "expressions": before}, {"label": "level-empty", "expressions": empty.expressions() + [f"(the som-reading of {request_frame(empty.request, 'Clock')})"]}, {"label": "level-after", "expressions": after}, {"label": "route-before", "expressions": setup + route_before.expressions()}, {"label": "route-after", "expressions": [now_has(room_a, [("som-room-exit", seq([]))])] + route_after.expressions()}, {"label": "aggression-before", "expressions": [now_has(mobile, [("instance-of", "Som-Mobile"), ("som-player", "f"), ("som-aggressive", "t"), ("som-wanders", "f")]), now_has("*" + player, [("som-known-mobile", seq([mobile]))])] + aggression_before.expressions()}, {"label": "aggression-after", "expressions": [now_has(mobile, [("som-aggressive", "f")])] + aggression_after.expressions()}, {"label": "gear-before", "expressions": gear_setup + regear_before.expressions()}, {"label": "gear-after", "expressions": equipped + regear_after.expressions()}]
+        scenarios += [{"label": "typed-commands", "expressions": [now_has("*TypedCommand", [("instance-of", "Som-Known-Command"), ("som-command-name", "look"), ("som-command-help", '"Read carefully."')]), now_has("*" + player, [("som-known-command", seq(["*TypedCommand"]))])] + typed.commands(request("commands")).expressions()}, {"label": "typed-area", "expressions": [now_has("*TypedArea", [("instance-of", "Som-Area"), ("som-area-name", '"Temple"'), ("som-level-low", "1"), ("som-level-high", "5"), ("som-explored", "t")]), now_has("*" + player, [("som-area", seq(["*TypedArea"]))])] + typed.area(request("area"), 1).expressions()}, {"label": "typed-route", "expressions": [now_has(room_a, [("som-room-exit", seq([exit_a]))])] + typed.route(request("route"), "A", "B").expressions()}, {"label": "typed-mobile", "expressions": [now_has(mobile, [("som-mobile-name", '"rat"'), ("som-mobile-experience", "10"), ("som-mobile-experience-level", "1"), ("som-mobile-last-room", room_b)])] + typed.mobile(request("mobile"), "A", goal, first.clock).expressions()}, {"label": "typed-gear", "expressions": typed.gear(request("regear"), ["sword"]).expressions()}]
+        scenarios.insert(next(index for index, scenario in enumerate(scenarios) if scenario["label"] == "gear-after"), {"label": "typed-gear-blocked", "expressions": typed.gear(request("regear"), ["sword"]).expressions()})
+        scenarios.append({"label": "typed-gear-planned", "expressions": [now_has("*Observed3", [("instance-of", "Som-Gear-State"), ("som-gear-confirmed", "t"), ("som-gear-owned", seq([sword])), ("som-gear-equipped", seq([])), ("som-gear-coins", "10"), ("som-gear-room", room_a), ("som-level", "1")]), now_has("*" + player, [("som-gear-state", "*Observed3")])] + typed.gear(request("regear"), ["sword"]).expressions()})
+        scenarios.append({"label": "typed-aggression-empty", "expressions": [now_has(room_a, [("som-room-in-area", "*TypedArea")]), now_has(room_b, [("som-room-in-area", "*TypedArea")])] + typed.aggression(request("aggression"), "A", "B").expressions()})
+        scenarios.append({"label": "typed-aggression-danger", "expressions": [now_has(mobile, [("som-aggressive", "t"), ("som-wanders", "t"), ("som-wander-area", seq(["*TypedArea"]))])] + typed.aggression(request("aggression"), "A", "B").expressions()})
+        scenarios.append({"label": "typed-aggression-incomplete", "expressions": [now_has(room_b, [("som-room-in-area", "nil")])] + typed.aggression(request("aggression"), "A", "B").expressions()})
+        scenarios.append({"label": "recovery-revoked-gear", "expressions": [now_has("*" + player, [("som-gear-state", "nil")])] + typed.gear(request("regear"), ["sword"]).expressions()})
+        scenarios.append({"label": "recovery-revoked-commands", "expressions": [now_has("*" + player, [("som-known-command", seq([]))])] + typed.commands(request("commands")).expressions()})
+        with tempfile.TemporaryDirectory() as directory:
+            data = Path(directory) / "requests.json"
+            data.write_text(json.dumps({"player": player, "scenarios": scenarios}), encoding="utf-8")
+            java = os.environ.get("SOM_KM_JAVA") or (str(Path(os.environ["JAVA_HOME"]) / "bin/java.exe") if os.environ.get("JAVA_HOME") else shutil.which("java") or "java")
+            command = [java, "-Xmx1g", "-cp", os.pathsep.join(str(path) for path in [source / "src", *jars]), "clojure.main", str(Path(__file__).parent / "support/inference_freshness.clj"), str(source / "src/resources/som-component-library"), str(data)]
+            lines = []
+            with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", cwd=Path(__file__).parent.parent) as process:
+                def drain():
+                    for line in process.stdout:
+                        lines.append(line)
+                        if line.startswith("FRESHNESS_PROGRESS "):
+                            print(line.strip(), flush=True)
+
+                reader = threading.Thread(target=drain, daemon=True)
+                reader.start()
+                try:
+                    process.wait(timeout=240)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    self.fail("Actual KM timed out. " + "".join(lines)[-3000:])
+                finally:
+                    reader.join(timeout=5)
+        self.assertEqual(process.returncode, 0, "".join(lines)[-3000:])
+        line = next((line for line in lines if line.startswith("FRESHNESS_RESULT ")), "")
+        self.assertTrue(line, "".join(lines))
+        output = json.loads(line.removeprefix("FRESHNESS_RESULT "))
+        self.assertFalse(output["load-errors"])
+        by_name = {scenario["label"]: scenario["answers"] for scenario in output["results"]}
+        for name, answers in by_name.items():
+            for answer in answers:
+                self.assertTrue(answer["ok"], (name, answer))
+                self.assertFalse(answer["errors"], (name, answer))
+        self.assertEqual(by_name["level-before"][-1]["answer"], "(1)")
+        self.assertEqual(by_name["level-after"][-2]["answer"], "(2)")
+        self.assertEqual(by_name["level-after"][-1]["answer"], "((:seq))")
+        self.assertIn("rat", by_name["level-before"][-2]["answer"])
+        self.assertNotIn("rat", by_name["level-after"][-3]["answer"])
+        self.assertEqual(by_name["level-empty"][-1]["answer"], "((:seq))")
+        self.assertNotIn("rat", by_name["level-empty"][-2]["answer"])
+        self.assertEqual(by_name["route-before"][-1]["answer"], "((:seq north))")
+        self.assertEqual(by_name["route-after"][-2]["answer"], "nil")
+        self.assertIn(mobile, by_name["aggression-before"][-4]["answer"])
+        self.assertNotIn(mobile, by_name["aggression-after"][-4]["answer"])
+        self.assertNotEqual(by_name["gear-before"][-4]["answer"], "(complete)")
+        self.assertEqual(by_name["gear-after"][-4]["answer"], "(complete)")
+        answers = lambda name: [KmAnswer.from_json(answer) for answer in by_name[name]]
+        self.assertEqual(decode.commands(answers("typed-commands"))[1][0].name, "look")
+        self.assertEqual(decode.area(answers("typed-area"))[1].name, "Temple")
+        self.assertEqual(decode.route(answers("typed-route"))[1].steps[0].direction, "north")
+        self.assertEqual(decode.mobile(answers("typed-mobile"))[1].encounter_frame, mobile)
+        self.assertEqual(decode.gear(answers("typed-gear"))[0], "complete")
+        self.assertEqual(decode.gear(answers("typed-gear-blocked"))[0], by_name["gear-before"][-4]["answer"].strip("()"))
+        self.assertEqual(decode.gear(answers("typed-gear-planned"))[0], "planned")
+        self.assertEqual(decode.gear(answers("typed-gear-planned"))[1].strategy[0].kind, "equip")
+        self.assertEqual(decode.aggression(answers("typed-aggression-empty"))[0], "empty")
+        self.assertEqual(decode.aggression(answers("typed-aggression-danger"))[1].wanderers, (mobile,))
+        self.assertEqual(decode.aggression(answers("typed-aggression-incomplete"))[0], "incomplete")
+        self.assertNotIn(decode.gear(answers("recovery-revoked-gear"))[0], {"planned", "complete"})
+        self.assertEqual(decode.commands(answers("recovery-revoked-commands")), ("empty", ()))
+
+
+if __name__ == "__main__":
+    unittest.main()

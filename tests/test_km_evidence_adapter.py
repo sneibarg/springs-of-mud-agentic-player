@@ -6,14 +6,14 @@ from dataclasses import asdict
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.EvidenceJournal import EvidenceJournal
-from memory.PendingAction import PendingAction
-from memory.WorkingMemory import WorkingMemory
-from play.EvidenceMapping import EvidenceMapping
-from play.KmEvidenceAdapter import KmEvidenceAdapter
-from play.KmSyntax import frame, km_string, player_frame, seq, token, unwrap
-from play.ObservationPipeline import ObservationPipeline
-from play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.memory.EvidenceJournal import EvidenceJournal
+from som_agentic_player.memory.PendingAction import PendingAction
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.EvidenceMapping import EvidenceMapping
+from som_agentic_player.play.KmEvidenceAdapter import KmEvidenceAdapter
+from som_agentic_player.play.KmSyntax import frame, km_string, player_frame, seq, token, unwrap
+from som_agentic_player.play.ObservationPipeline import ObservationPipeline
+from som_agentic_player.play.WorldKnowledge import WorldKnowledge
 
 
 def _record(journal, kind, payload, **kwargs):

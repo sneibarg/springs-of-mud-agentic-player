@@ -7,8 +7,6 @@ telnet:
   replace_existing: Y
 api:
   base_url: http://dragon:9080
-knowledge:
-  path: /api/v1/agent-knowledge
 ollama:
   base_url: http://dragon:9081
   path: /ollama/completions

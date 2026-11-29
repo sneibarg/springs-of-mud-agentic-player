@@ -6,10 +6,10 @@ from dataclasses import FrozenInstanceError, asdict
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from memory.CommandList import CommandList
-from memory.KnownCommand import KnownCommand
-from memory.WorkingMemory import WorkingMemory
-from play.WorldKnowledge import HelpTopic, WorldKnowledge
+from som_agentic_player.memory.CommandList import CommandList
+from som_agentic_player.memory.KnownCommand import KnownCommand
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.WorldKnowledge import HelpTopic, WorldKnowledge
 
 
 class TestCommandList(unittest.TestCase):
@@ -74,10 +74,9 @@ class TestCommandList(unittest.TestCase):
     def test_help_only_knowledge_has_an_explicit_legacy_fallback_but_no_command_rows(self):
         knowledge = WorldKnowledge()
         knowledge.remember_help(HelpTopic("look", "LOOK", "Look around.", ""))
-        self.assertTrue(knowledge.has_commands())
+        self.assertFalse(knowledge.has_commands())
         self.assertEqual(knowledge.command_records(), [])
-        self.assertEqual(knowledge.commands_from_help(), [KnownCommand("look", help_text="Look around.")])
-        self.assertEqual(knowledge.to_document(character_id="c", character_name="Example", agent_name="Agent")["commands"], [])
+        self.assertEqual(knowledge.to_checkpoint()["commands"], [])
         self.assertIn("0 commands, 0 categorized", WorldKnowledge.summary(knowledge))
 
     def test_live_availability_order_does_not_erase_unavailable_description_history(self):
@@ -100,16 +99,6 @@ class TestCommandList(unittest.TestCase):
         self.assertTrue(memory.session.command_available("look"))
         self.assertFalse(memory.session.command_available("kill"))
 
-    def test_legacy_memory_round_trip_preserves_descriptions_without_restoring_permission(self):
-        memory = WorkingMemory()
-        memory.observe_commands(["look"])
-        memory.remember_command("look", category="objects", help_text="Look.")
-        body = memory.to_collection("Example")
-        restored = WorkingMemory.from_collection(body)
-        self.assertEqual(restored.commands(), memory.commands())
-        self.assertFalse(restored.session.commands_observed)
-        self.assertFalse(restored.session.command_available("look"))
-        self.assertNotIn("session", body)
 
 
 if __name__ == "__main__":

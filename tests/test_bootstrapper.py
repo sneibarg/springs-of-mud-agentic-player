@@ -8,16 +8,15 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from pathlib import Path
 
-from play.MemoryObservation import absorb_world
-from play.Bootstrapper import Bootstrapper
-from play.CategoryLesson import CategoryLesson
-from play.CommandLesson import CommandLesson
-from play.HelpLesson import HelpLesson
-from play.CommandChannel import CommandChannel
-from play.PlayError import AuthenticationRejected, CharacterSavePending
-from play.WorldKnowledge import WorldKnowledge
-from prompt.Prompt import Prompt
-from prompt.PromptCollection import PromptCollection
+from som_agentic_player.play.Bootstrapper import Bootstrapper
+from som_agentic_player.play.CategoryLesson import CategoryLesson
+from som_agentic_player.play.CommandLesson import CommandLesson
+from som_agentic_player.play.HelpLesson import HelpLesson
+from som_agentic_player.play.CommandChannel import CommandChannel
+from som_agentic_player.play.PlayError import AuthenticationRejected, CharacterSavePending
+from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.prompt.Prompt import Prompt
+from som_agentic_player.prompt.PromptCollection import PromptCollection
 
 
 class _Clock:
@@ -180,7 +179,6 @@ class TestBootstrapper(unittest.TestCase):
 
         bootstrapper = Bootstrapper(None, ["Example"], "Example", channel=channel, prompts=prompts, ollama=_Model(answer))
         bootstrapper.bootstrap()
-        absorb_world(bootstrapper.memory, bootstrapper.knowledge)
         room = bootstrapper.memory.room_named("By the Temple Altar")
         self.assertEqual([(item.name, item.line, item.source) for item in room.items], [("sign", "There is a sign on the wall.", "description"), ("pit", "A pit for sacrifices is in front of the altar.", "object")])
         bootstrapper._remember_look_items("not json")

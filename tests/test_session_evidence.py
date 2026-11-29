@@ -9,22 +9,22 @@ from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from main import _begin_play
-from memory.EvidenceJournal import EvidenceJournal
-from memory.PlaySession import PlaySession
-from memory.WorkingMemory import WorkingMemory
-from net.rest.KmAnswer import KmAnswer
-from net.rest.KmClient import KmError
-from net.rest.OllamaClient import OllamaError
-from play.BootstrapCompletion import BootstrapCompletion
-from play.Bootstrapper import Bootstrapper
-from play.CommandAvailability import restore_commands
-from play.CommandChannel import CommandChannel
-from play.GameplayEngine import GameplayEngine
-from play.ObservationPipeline import ObservationPipeline
-from play.PlayError import PromptTimeout
-from play.WorldKnowledge import WorldKnowledge
-from prompt.Prompt import Prompt
+from som_agentic_player.runtime.RuntimeSession import _begin_play
+from som_agentic_player.memory.EvidenceJournal import EvidenceJournal
+from som_agentic_player.memory.PlaySession import PlaySession
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
+from som_agentic_player.net.rest.KmClient import KmError
+from som_agentic_player.net.rest.OllamaClient import OllamaError
+from som_agentic_player.play.BootstrapCompletion import BootstrapCompletion
+from som_agentic_player.play.Bootstrapper import Bootstrapper
+from som_agentic_player.play.CommandAvailability import restore_commands
+from som_agentic_player.play.CommandChannel import CommandChannel
+from som_agentic_player.play.GameplayEngine import GameplayEngine
+from som_agentic_player.play.ObservationPipeline import ObservationPipeline
+from som_agentic_player.play.PlayError import PromptTimeout
+from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.prompt.Prompt import Prompt
 from tests.test_bootstrapper import _Clock, _Model, _ScriptedClient
 
 
@@ -77,12 +77,6 @@ class TestSessionEvidence(unittest.TestCase):
         journal.acknowledge([journal.pending()[0].observation_id])
         review = json.loads(json.dumps(bootstrap.memory.session.to_review()))
         self.assertEqual(PlaySession.from_json(review).to_review(), review)
-        body = bootstrap.memory.to_collection("Agent")
-        self.assertNotIn("session", body)
-        body["session"] = review
-        restored = WorkingMemory.from_collection(body)
-        self.assertEqual(restored.session.evidence.records, [])
-        self.assertEqual(restored.session.bootstrap.status, "not_started")
 
     def test_both_defer_modes_retain_raw_help_and_queue_source_linked_evidence(self):
         def answer(body):
@@ -344,8 +338,8 @@ class TestSessionEvidence(unittest.TestCase):
         account = SimpleNamespace(logged_on=True, character=SimpleNamespace(id="c", name="Example"), auth_client=None, session=None)
         config = SimpleNamespace(telnet_replace_existing="Y", ollama_base_url="http://unused", ollama_path="/unused", defer_bootstrap=True)
         registry = SimpleNamespace(all=lambda: [SimpleNamespace(character_name="Example")])
-        with patch("main.Bootstrapper", return_value=bootstrap), patch("main._save_knowledge"), patch("main._load_prompts", return_value={}), patch("main._play_engine", return_value="engine") as build, redirect_stdout(io.StringIO()):
-            result = _begin_play(account, registry, SimpleNamespace(name="Agent"), config, memory, None, False, force=True)
+        with patch("som_agentic_player.runtime.RuntimeSession.Bootstrapper", return_value=bootstrap), patch("som_agentic_player.runtime.RuntimeSession._load_prompts", return_value={}), patch("som_agentic_player.runtime.RuntimeSession._play_engine", return_value="engine") as build, redirect_stdout(io.StringIO()):
+            result = _begin_play(account, registry, SimpleNamespace(name="Agent"), config, memory, force=True)
         self.assertEqual(result, "engine")
         self.assertIs(build.call_args.kwargs["channel"], bootstrap.channel)
         self.assertFalse(build.call_args.kwargs["room_current"])

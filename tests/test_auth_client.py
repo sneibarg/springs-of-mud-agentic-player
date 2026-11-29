@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from net.rest.AuthClient import AuthClient
+from som_agentic_player.net.rest.AuthClient import AuthClient
 
 
 class _Response:

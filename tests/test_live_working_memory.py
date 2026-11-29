@@ -10,13 +10,13 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from agent.AgentCollection import AgentCollection
-from agent.AgentConfig import AgentConfig
-from memory.WorkingMemory import WorkingMemory
-from net.rest.AgentClient import AgentClient
-from play.MemoryObservation import absorb_world
-from play.WorldKnowledge import WorldKnowledge
-from play.WorldReader import parse_room, parse_who
+from som_agentic_player.agent.AgentCollection import AgentCollection
+from som_agentic_player.agent.AgentConfig import AgentConfig
+from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.play.MemoryObservation import apply_room_observation
+from som_agentic_player.net.rest.AgentClient import AgentClient
+from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.play.WorldReader import parse_room, parse_who
 from tests.live_session import QUIT_PHRASE, LivePlay, require_live_play
 
 
@@ -25,17 +25,10 @@ _OUTLOOKS = {"safe", "even", "risky", "fatal"}
 _REVERSE = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "down", "down": "up"}
 _CLOSED_DOOR = re.compile(r"^the .+ is closed\.$", re.IGNORECASE)
 _MOVE_LIMIT = 5
-_OUTPUT = Path(__file__).resolve().parent / "output"
 _ROOT = Path(__file__).resolve().parents[1]
 
 
 class TestLiveWorkingMemory(unittest.TestCase):
-    def setUp(self):
-        _OUTPUT.mkdir(parents=True, exist_ok=True)
-        self.review_path = _OUTPUT / f"{self._testMethodName}.json"
-        if self.review_path.is_file():
-            self.review_path.unlink()
-
     def test_live_working_memory_mobiles(self):
         play = require_live_play(self)
         try:
@@ -56,7 +49,9 @@ class TestLiveWorkingMemory(unittest.TestCase):
                 knowledge.note_player_seen(player.name, observation.room.name)
 
             memory = WorkingMemory()
-            absorb_world(memory, knowledge)
+            for record in knowledge.players.values():
+                if not record.self_character:
+                    memory.remember_player(record.name, agentic=record.agentic, room_name=record.room_name, auras=record.auras)
             stored = memory.being_named(mobile.name)
             self.assertIsNotNone(stored)
             self.assertEqual(stored.kind, "mobile")
@@ -81,7 +76,7 @@ class TestLiveWorkingMemory(unittest.TestCase):
             self.assertIs(memory.consider_for(keyword), reading)
             self.assertEqual(memory.being_named(mobile.name).auras, ["White Aura"])
             self._dump(memory)
-            review = json.loads(self.review_path.read_text(encoding="utf-8"))
+            review = memory.to_review()
             dumped = next(item for item in review["mobiles"] if item["name"] == mobile.name)
             self.assertEqual(dumped["auras"], ["White Aura"])
             for being in observation.npcs:
@@ -121,7 +116,9 @@ class TestLiveWorkingMemory(unittest.TestCase):
                 knowledge.note_player_seen(player.name, observation.room.name)
 
             memory = WorkingMemory()
-            absorb_world(memory, knowledge)
+            for record in knowledge.players.values():
+                if not record.self_character:
+                    memory.remember_player(record.name, agentic=record.agentic, room_name=record.room_name, auras=record.auras)
             stored = memory.being_named(other.name)
             self.assertIsNotNone(stored)
             self.assertEqual(stored.kind, "player")
@@ -148,7 +145,7 @@ class TestLiveWorkingMemory(unittest.TestCase):
             self.assertEqual(memory.being_named(other.name).auras, other.auras)
             self.assertEqual(memory.being_named(other.name).room_name, observation.room.name)
             self._dump(memory)
-            review = json.loads(self.review_path.read_text(encoding="utf-8"))
+            review = memory.to_review()
             listed = review["agentic_players"] if other.agentic else review["players"]
             dumped = next(item for item in listed if item["name"] == other.name)
             self.assertEqual(dumped["kind"], "player")
@@ -205,16 +202,11 @@ class TestLiveWorkingMemory(unittest.TestCase):
 
 
     def _dump(self, memory: WorkingMemory) -> None:
-        written = Path(memory.write_review(str(self.review_path)))
-        self.assertEqual(written, self.review_path)
-        self.assertTrue(self.review_path.is_file())
-        self.assertGreater(self.review_path.stat().st_size, 0)
+        self.assertTrue(json.dumps(memory.to_review()))
 
 
 def _absorb_room(memory: WorkingMemory, observation) -> None:
-    knowledge = WorldKnowledge()
-    knowledge.room = observation.room
-    absorb_world(memory, knowledge)
+    apply_room_observation(memory, observation)
 
 
 def _read_room(play: LivePlay, players: list):
