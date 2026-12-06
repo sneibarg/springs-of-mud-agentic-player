@@ -59,7 +59,7 @@ class BootstrapExchange:
 
     def _accepts(self, command: str, lines: list[str]) -> bool:
         self._guard()
-        if not command or not any(line.strip() for line in lines):
+        if not any(line.strip() for line in lines):
             return True
         events = GameEventObservation(self.observations.memory, self.observations.knowledge).evaluate(lines)
         if all(event["kind"] in _ASYNC_KINDS or _BACKGROUND.search(event["text"].strip()) for event in events):

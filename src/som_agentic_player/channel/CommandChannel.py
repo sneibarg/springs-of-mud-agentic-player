@@ -49,8 +49,16 @@ class CommandChannel:
         self.saw_prompt = False
         self.last_prompt = ""
         self.drained_frames: list[PromptFrame] = []
+        self.last_send_at = self._clock()
+        self.exchange_pending = False
+
+    @property
+    def idle_s(self) -> float:
+        return self._clock() - self.last_send_at
 
     def exchange(self, command: str, timeout_s: Optional[float] = None, *, response_ready=None, on_unsolicited=None) -> list[str]:
+        self.last_send_at = self._clock()
+        self.exchange_pending = True
         if response_ready is None:
             self.client.send_line(command)
             lines = self.read_until_prompt(timeout_s)
@@ -66,6 +74,7 @@ class CommandChannel:
                 raise PromptTimeout(f"No playing prompt with the expected reply after {command}.", lines)
             if response_ready(lines):
                 return lines
+            self.exchange_pending = True
             if on_unsolicited is not None:
                 on_unsolicited(PromptFrame(tuple(lines), True, self.last_prompt))
             if self._clock() >= deadline:
@@ -84,6 +93,7 @@ class CommandChannel:
                 return lines
             if is_prompt(line):
                 self.saw_prompt = True
+                self.exchange_pending = False
                 self.last_prompt = line.strip()
                 self.drained_frames.append(PromptFrame(tuple(frame), True, self.last_prompt))
                 frame = []
@@ -111,6 +121,7 @@ class CommandChannel:
                 continue
             if is_prompt(line):
                 self.saw_prompt = True
+                self.exchange_pending = False
                 self.last_prompt = line.strip()
                 break
             try:

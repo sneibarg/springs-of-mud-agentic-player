@@ -16,6 +16,8 @@ from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.bootstrap.BootstrapCompletion import BootstrapCompletion
 from som_agentic_player.bootstrap.BootstrapLogging import enable_console_logging
 from som_agentic_player.bootstrap.BootstrapExchange import BootstrapExchange
+from som_agentic_player.bootstrap.KeepaliveCompletion import KeepaliveCompletion
+from som_agentic_player.session.SessionKeepalive import SessionKeepalive
 from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
 from som_agentic_player.knowledge.WorldKnowledge import HelpArticle, WorldKnowledge
 from som_agentic_player.prompt.Prompt import Prompt
@@ -51,6 +53,11 @@ class Bootstrapper:
         self._bound = False
         self.observations = ObservationPipeline(self.memory, self.knowledge, agent_character_names=self.agent_character_names, self_character=self.self_character)
         self._room_evidence = None
+        self.keepalive = SessionKeepalive(self.channel, self.observations, validate=self._validate_connection)
+
+    def _validate_connection(self) -> None:
+        if self._bound and self.validate is not None:
+            self.validate()
 
     def bootstrap(self) -> WorldKnowledge:
         enable_console_logging()
@@ -156,7 +163,7 @@ class Bootstrapper:
             self.observations.enrich("commands", "", source_id=source.observation_id, error=str(exc))
             return CommandLesson(prompt={}, response="", commands=names, error=str(exc))
         try:
-            response = client.complete(request)
+            response = KeepaliveCompletion(client, self.keepalive).complete(request)
             error = ""
         except OllamaError as exc:
             response = ""
@@ -182,7 +189,7 @@ class Bootstrapper:
             self.observations.enrich("categories", "", source_id=source.observation_id, error=str(exc))
             return CategoryLesson(prompt={}, response="", error=str(exc))
         try:
-            response = client.complete(request)
+            response = KeepaliveCompletion(client, self.keepalive).complete(request)
             error = ""
         except OllamaError as exc:
             response = ""
@@ -217,7 +224,7 @@ class Bootstrapper:
                 if on_lesson is not None:
                     on_lesson(lessons[-1])
                 continue
-            lesson = _ask_help(prompt, client, name, lines, categories if needs_category else None)
+            lesson = _ask_help(prompt, KeepaliveCompletion(client, self.keepalive), name, lines, categories if needs_category else None)
             self._remember_help(name, lines, lesson)
             if needs_category:
                 category, _category_error = lesson.parsed_category()
@@ -348,7 +355,7 @@ class Bootstrapper:
                 continue
             logger.info("Sending the room printout as the user prompt for %s.", name)
             try:
-                response = self._ollama.complete(request)
+                response = KeepaliveCompletion(self._ollama, self.keepalive).complete(request)
             except OllamaError as exc:
                 logger.warning("Room prompt %s failed: %s", name, exc)
                 self.observations.enrich(name, "", source_id=source.observation_id, error=str(exc))

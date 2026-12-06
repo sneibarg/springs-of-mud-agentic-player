@@ -1,6 +1,6 @@
 # Evidence Handoff
 
-EvidenceHandoff submits [typed mapping plans](KmEvidence.md) on the existing drive thread. It runs after bootstrap or restored command verification, periodically, before a knowledge-dependent question, on the play-to-idle transition, and during graceful shutdown. PlayerControl supplies maintenance callbacks while idle. Maintenance sends KM assertions only; it does not issue game commands. No background knowledge writer is added.
+EvidenceHandoff submits [typed mapping plans](KmEvidence.md) on the existing drive thread. It runs after bootstrap or restored command verification, periodically, before a knowledge-dependent question, on the play-to-idle transition, and during graceful shutdown. PlayerControl supplies maintenance callbacks while idle. While handoff/recovery remains pending, GameplayEngine maintenance may send a synchronized Enter after 30 seconds without game input to prevent idle disconnection. It does not send one during shutdown or overtake a pending game response. Handoff itself remains a bounded KM sender, and no background knowledge writer is added. See [bootstrap keepalive](Bootstrap.md).
 
 ## Session authorization
 

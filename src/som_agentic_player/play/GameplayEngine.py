@@ -12,6 +12,7 @@ from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.channel.PlayError import PlayError
 from som_agentic_player.evidence.RoomAssertion import room_assertions
 from som_agentic_player.observe.ScanReading import ScanReading
+from som_agentic_player.session.SessionKeepalive import SessionKeepalive
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,7 @@ class GameplayEngine:
         self.km = km
         self.player = player
         self.handoff = handoff
+        self.keepalive = SessionKeepalive(channel, self.observations, validate=handoff.guard if handoff is not None else None)
         self.goal = goal
         self.flee_hp = flee_hp
         self._decision_request = None
@@ -294,6 +296,8 @@ class GameplayEngine:
             return False
 
     def maintain(self, *, reason: str = "periodic"):
+        if reason != "shutdown" and self.handoff is not None and (self.memory.session.evidence.pending() or any(session.recovery_pending for session in self.memory.prior_sessions)) and self._authorized():
+            self.keepalive.tick()
         return self.handoff.tick(reason=reason) if self.handoff is not None else None
 
     def _accepted(self, command: str) -> str:
