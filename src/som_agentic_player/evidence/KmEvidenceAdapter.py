@@ -4,7 +4,7 @@ from som_agentic_player.memory.CommandList import CommandList
 from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.EvidenceProjection import EvidenceProjection
 from som_agentic_player.evidence.KmGearEvidence import boolean, required_text, source_forms, state_forms
-from som_agentic_player.km.KmSyntax import frame, km_string, now_has, player_frame, seq, token
+from som_agentic_player.km.KmSyntax import command_frame, frame, km_string, now_has, player_frame, seq, token
 
 
 class KmEvidenceAdapter:
@@ -120,7 +120,7 @@ class KmEvidenceAdapter:
         forms = []
         rows = {}
         for command in state["commands"].records():
-            subject = frame(self.player_name, "command", record.observation_id + ":" + command.name)
+            subject = command_frame(self.player_name, command.name, record.observation_id)
             rows[command.name] = subject
             pairs = [("instance-of", "Som-Known-Command"), ("som-command-name", token(command.name))]
             if command.category:

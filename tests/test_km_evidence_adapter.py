@@ -11,7 +11,7 @@ from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.km.KmSyntax import frame, km_string, player_frame, seq, token, unwrap
+from som_agentic_player.km.KmSyntax import command_frame, frame, km_string, player_frame, seq, token, unwrap
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
@@ -62,7 +62,7 @@ class TestKmEvidenceAdapter(unittest.TestCase):
     def test_commands_keep_server_order_and_replace_with_explicit_empty_membership(self):
         first = _record(self.journal, "commands", {"available": ["where", "look", "north"]})
         result = self.plan(first)
-        expected = [frame(self.adapter.player_name, "command", first.observation_id + ":" + name) for name in ("where", "look", "north")]
+        expected = [command_frame(self.adapter.player_name, name, first.observation_id) for name in ("where", "look", "north")]
         self.assertEqual(result.status, "mapped")
         self.assertIn(seq(expected), result.expressions[-1])
         self.assertIn('(som-command-name ("where"))', self.text(first))
@@ -75,14 +75,14 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         help_page = _record(self.journal, "help", {"command": "invented", "text": 'Read "this"\\\nnext.'})
         output = self.text(help_page)
         self.assertIn('(som-command-help ("Read \\"this\\"\\\\ next."))', output)
-        self.assertNotIn(frame(self.adapter.player_name, "command", help_page.observation_id + ":invented"), self.plan(help_page).expressions[-1])
+        self.assertNotIn(command_frame(self.adapter.player_name, "invented", help_page.observation_id), self.plan(help_page).expressions[-1])
         model = _record(self.journal, "model_enrichment", {"applied": True, "commands": [{"name": "invented", "category": "movement"}]}, source="model", source_ids=[commands.observation_id], command="commands")
         self.assertIn("(som-command-category (movement))", self.text(model))
-        self.assertNotIn(frame(self.adapter.player_name, "command", model.observation_id + ":invented"), self.plan(model).expressions[-1])
+        self.assertNotIn(command_frame(self.adapter.player_name, "invented", model.observation_id), self.plan(model).expressions[-1])
 
     def test_metadata_without_command_observation_has_no_availability_index(self):
         record = _record(self.journal, "help", {"command": "look", "text": "Look around."})
-        self.assertNotIn("som-known-command", self.text(record))
+        self.assertNotIn("(som-known-command (", self.text(record))
 
     def test_plan_is_deterministic_after_newer_records_and_never_acknowledges(self):
         record = _record(self.journal, "commands", {"available": ["look"]})

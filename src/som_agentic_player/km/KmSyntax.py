@@ -1,5 +1,7 @@
 """KM encoding and printed-answer handling at the integration boundary."""
 
+import hashlib
+import json
 import re
 
 _SAFE = re.compile(r"[A-Za-z][A-Za-z0-9_+-]*")
@@ -21,6 +23,17 @@ def frame(player: str, kind: str, identifier: str) -> str:
     if not isinstance(identifier, str) or not identifier:
         raise ValueError("A KM frame requires a nonempty identity")
     return "*SOM-" + "-".join(value.encode("utf-8").hex() for value in (player, kind, identifier))
+
+
+
+def command_frame(player: str, name: str, observation_id: str) -> str:
+    player = player_frame(player)[1:]
+    if not isinstance(name, str) or not name or not isinstance(observation_id, str) or not observation_id:
+        raise ValueError("A command frame requires a name and observation identity")
+    readable = "".join(chr(value) if 48 <= value <= 57 or 65 <= value <= 90 or 97 <= value <= 122 or value == 45 else f"_{value:02x}" for value in name.encode("utf-8"))
+    scope = json.dumps([player, observation_id], ensure_ascii=True, separators=(",", ":"))
+    suffix = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:24]
+    return f"*som-known-command-{readable}--{suffix}"
 
 
 def request_frame(request, role: str) -> str:

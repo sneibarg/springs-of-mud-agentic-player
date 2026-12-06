@@ -15,6 +15,10 @@ The record must belong to its journal, with valid sequence/stream/source referen
 
 KmSyntax owns quoting, reserved words, numbers/booleans, deterministic frame namespaces, and replacement assertions. User labels never become executable syntax. Snapshot frames include observation identity when changed/missing fields must not inherit stale values. Encounter and gear-piece IDs remain concrete identities. Opaque source/encounter keys and immutable payload contents survive runtime checkpoint reconstruction unchanged.
 
+Command snapshots use readable symbols such as `*som-known-command-scan--<scope>`. The 24-character hexadecimal scope is a deterministic SHA-256 prefix over the player and observation identity, preserving separation between players, streams, and immutable revisions. Command punctuation and UTF-8 bytes are escaped as `_xx`; underscores are escaped too so distinct command names remain distinct. Availability indexes reference these same symbols. EvidenceHandoff submits every command assertion through KmPlayer to `/km/players/{player}/assertions`, so these facts belong only to that agentic player's situation; the readable symbol does not make them global. Other frame namespaces are unchanged.
+
+Existing KM exports retain their original symbols. This naming change applies to newly generated assertion plans; it does not rename stored knowledge or bypass handoff receipt checks. Rebuilding existing knowledge requires an explicit reprojection/rebootstrap rather than editing an exported file.
+
 ## Supported facts
 
 Command plans publish descriptions indexed by freshly observed availability; help does not grant availability. Area lists do not prove exploration. Complete room evidence establishes explored rooms and directed exit observations, retaining duplicates by ID. Historical sightings become mobile records with explicit player classification where known. Current tactical readings are distinct, encounter/visit-bound frames.
