@@ -2,7 +2,7 @@ import logging
 import re
 
 from som_agentic_player.channel.CommandChannel import PromptFrame
-from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
+from som_agentic_player.channel.PlayError import PlayError
 from som_agentic_player.observe.GameEventObservation import GameEventObservation
 from som_agentic_player.observe.HelpReader import parse_command_names
 from som_agentic_player.observe.WorldReader import parse_who
@@ -30,16 +30,8 @@ class BootstrapExchange:
         finally:
             for frame in self.channel.drained_frames:
                 self._unsolicited(frame)
-        # Finish a frame that started before our send before issuing a command.
-        if self.channel.drained_frames and not self.channel.drained_frames[-1].complete:
-            try:
-                lines = self.channel.read_until_prompt()
-            except PlayError as exc:
-                self._unsolicited(PromptFrame(tuple(exc.lines), False))
-                raise
-            self._unsolicited(PromptFrame(tuple(lines), self.channel.saw_prompt, self.channel.last_prompt if self.channel.saw_prompt else ""))
-            if not self.channel.saw_prompt:
-                raise PromptTimeout(f"No playing prompt before bootstrap command {command}.")
+        # The preceding command already reached its prompt. Lines queued before
+        # this send are unsolicited, even when their publisher sends no prompt.
         self._guard()
         try:
             logger.info("Bootstrap sending %r after draining queued frames.", command)
@@ -57,7 +49,13 @@ class BootstrapExchange:
     def _unsolicited(self, frame: PromptFrame) -> None:
         self._guard()
         logger.info("Bootstrap retained unsolicited frame: complete=%s lines=%d prompt=%r preview=%r.", frame.complete, len(frame.lines), frame.prompt, [line[:200] for line in frame.lines[:3]])
-        self.observations.feed(list(frame.lines), "", origin=self.origin + "_async", prompt=frame.prompt, complete=frame.complete)
+        if frame.complete:
+            self.observations.feed(list(frame.lines), "", origin=self.origin + "_async", prompt=frame.prompt)
+        else:
+            # Preserve the raw notification without inventing a closing prompt,
+            # applying partial outcomes, or merging it into the next help page.
+            self.observations.receive(list(frame.lines), "", origin=self.origin + "_async", complete=False)
+            logger.info("Bootstrap kept %d queued notification lines as local evidence; no prompt wait is needed before the next command.", len(frame.lines))
 
     def _accepts(self, command: str, lines: list[str]) -> bool:
         self._guard()

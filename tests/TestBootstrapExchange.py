@@ -65,32 +65,62 @@ class TestBootstrapExchange(unittest.TestCase):
         self.assertFalse(bootstrap.memory.session.available_commands.records())
         self.assertTrue(any(record.origin == "bootstrap_async" and record.lines and record.lines[0] == _HEALER[0] for record in bootstrap.memory.session.evidence.records))
 
-    def test_queued_fragment_is_closed_before_sending_the_next_command(self):
+    def test_queued_notifications_without_a_prompt_do_not_delay_the_next_command(self):
         bootstrap, client = _bootstrap()
-        client._pending.extend(_HEALER[:-1])
-        original_sleep = bootstrap.channel._sleep
-
-        def close_fragment(seconds):
-            self.assertEqual(client.sent, [])
-            original_sleep(seconds)
-            client._pending.append(_PROMPT)
-
-        bootstrap.channel._sleep = close_fragment
+        client._pending.extend(["You are thirsty.", "You are hungry."])
+        bootstrap.channel._sleep = lambda seconds: self.fail("Queued notifications must not wait for another prompt")
         bootstrap.bootstrap()
         async_records = [record for record in bootstrap.memory.session.evidence.records if record.origin == "bootstrap_async"]
         raw = [record for record in async_records if record.kind == "server_response"]
+        self.assertEqual(len(raw), 1)
+        self.assertEqual(raw[0].lines, ("You are thirsty.", "You are hungry."))
         self.assertFalse(raw[0].payload["complete"])
-        self.assertTrue(raw[1].payload["complete"])
-        self.assertIn(raw[0].observation_id, raw[1].source_ids)
+        self.assertFalse(raw[0].transferable)
+        self.assertEqual(raw[0].payload["prompt"], "")
+        self.assertEqual(client.sent[0], "commands")
+        self.assertEqual(bootstrap.memory.session.bootstrap.status, "awaiting_acceptance")
+        self.assertFalse(bootstrap.memory.session.observation_lines)
+        self.assertFalse(bootstrap.memory.session.observation_source_ids)
+
+    def test_unknown_queued_text_without_a_prompt_is_retained_without_blocking(self):
+        bootstrap, client = _bootstrap()
+        client._pending.extend(["A distant bell tolls."])
+        bootstrap.channel._sleep = lambda seconds: self.fail("Unsolicited text must not wait for another prompt")
+        knowledge = bootstrap.bootstrap()
+        raw = next(record for record in bootstrap.memory.session.evidence.records if record.origin == "bootstrap_async")
+        self.assertEqual(raw.lines, ("A distant bell tolls.",))
+        self.assertFalse(raw.payload["complete"])
+        self.assertFalse(raw.transferable)
+        self.assertEqual(knowledge.help_for("look").raw, "LOOK\nLook around.")
         self.assertFalse(bootstrap.memory.session.observation_lines)
 
-    def test_unclosed_queued_fragment_times_out_before_any_send(self):
-        bootstrap, client = _bootstrap()
-        client._pending.extend(["The healer utters the word 'candusima'."])
-        with self.assertRaises(PromptTimeout):
-            bootstrap.bootstrap()
-        self.assertEqual(client.sent, [])
-        self.assertTrue(bootstrap.memory.session.observation_lines)
+    def test_model_bootstrap_reads_every_help_page_despite_promptless_notifications(self):
+        names = ["affects", "afk", "alia", "alias", "answer", "areas", "auction", "autoassist", "autoexit", "autogold", "autolist", "autoloot", "autosac", "autosplit", "backstab", "bash", "berserk", "brandish", "brief", "bug", "buy", "cast", "changes", "channels"]
+        pages = {"commands": ["".join(f"{name:<12}" for name in names[index:index + 6]) for index in range(0, len(names), 6)]}
+        pages.update({f"help {name}": [name.upper(), f"Help for {name}."] for name in names})
+        bootstrap, client = _bootstrap(defer=False, replies=pages)
+        notifications = ["You are thirsty.", "You are hungry.", "A distant bell tolls."]
+
+        def answer(body):
+            client._pending.extend(notifications)
+            if body["system"] == "categories":
+                return json.dumps({"categories": [{"name": "information", "commands": names}]})
+            if body["system"] == "commands":
+                return json.dumps({"commands": names})
+            return json.dumps({"missing": False, "topics": []})
+
+        bootstrap._ollama = _Model(answer)
+        bootstrap.channel._sleep = lambda seconds: self.fail("Promptless notifications must not delay a command")
+        knowledge = bootstrap.bootstrap()
+
+        self.assertEqual(client.sent, ["help", "commands"] + [f"help {name}" for name in names] + ["areas", "who", "look"])
+        self.assertEqual(bootstrap.memory.session.bootstrap.status, "awaiting_acceptance")
+        self.assertTrue(all(knowledge.help_for(name).raw == f"{name.upper()}\nHelp for {name}." for name in names))
+        raw = [record for record in bootstrap.memory.session.evidence.records if record.origin == "bootstrap_async" and record.kind == "server_response"]
+        self.assertEqual(len(raw), len(names) + 2)
+        self.assertTrue(all(record.lines == tuple(notifications) and not record.payload["complete"] and not record.transferable for record in raw))
+        self.assertFalse(bootstrap.memory.session.observation_lines)
+        self.assertFalse(bootstrap.memory.session.observation_source_ids)
 
     def test_paged_help_still_sends_only_its_continuation(self):
         bootstrap, client = _bootstrap(replies={"help look": _HEALER + ["LOOK", "First page.", "[Hit Enter to continue]"], "": ["Second page."]})
@@ -127,3 +157,35 @@ class TestBootstrapExchange(unittest.TestCase):
         self.assertEqual(client.sent, ["commands"])
         self.assertEqual([command.name for command in bootstrap.memory.session.available_commands.records()], ["look", "help"])
         self.assertTrue(any(record.origin == "restore_async" for record in bootstrap.memory.session.evidence.records))
+
+    def test_restore_verification_does_not_wait_for_promptless_notifications(self):
+        bootstrap, client = _bootstrap()
+        client._pending.extend(["You are thirsty.", "You are hungry."])
+        bootstrap.channel._sleep = lambda seconds: self.fail("Restored availability must not wait for unsolicited prompts")
+        restore_commands(bootstrap.channel, bootstrap.memory, WorldKnowledge())
+        self.assertEqual(client.sent, ["commands"])
+        self.assertEqual([command.name for command in bootstrap.memory.session.available_commands.records()], ["look", "help"])
+        raw = next(record for record in bootstrap.memory.session.evidence.records if record.origin == "restore_async")
+        self.assertEqual(raw.lines, ("You are thirsty.", "You are hungry."))
+        self.assertFalse(raw.payload["complete"])
+        self.assertFalse(bootstrap.memory.session.observation_lines)
+
+    def test_incomplete_requested_help_still_times_out_without_another_send(self):
+        bootstrap, client = _bootstrap(replies={"help look": ["LOOK", "An incomplete help page."]})
+        original_send = client.send_line
+
+        def send_line(command):
+            original_send(command)
+            if command == "help look":
+                client._pending.pop()
+
+        client.send_line = send_line
+        with self.assertRaises(PromptTimeout):
+            bootstrap.bootstrap()
+        self.assertEqual(client.sent, ["commands", "help look"])
+        self.assertEqual(bootstrap.memory.session.bootstrap.status, "incomplete")
+        self.assertIsNone(bootstrap.knowledge.help_for("look"))
+        raw = [record for record in bootstrap.memory.session.evidence.records if record.kind == "server_response"][-1]
+        self.assertEqual(raw.command, "help look")
+        self.assertEqual(raw.lines, ("LOOK", "An incomplete help page."))
+        self.assertFalse(raw.payload["complete"])
