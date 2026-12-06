@@ -61,6 +61,20 @@ class _Model:
 
 
 class TestBootstrapper(unittest.TestCase):
+    def test_raw_bootstrap_fetches_every_help_page_from_fixed_width_server_rows(self):
+        names = ["description", "look", "abcdefghijkl", "north", "help", "who", "affects", "areas", "cast", "consider", "down", "drop", "east", "equipment", "exits", "get", "give", "inventory", "put", "recall", "score", "south", "up", "west"]
+        replies = {"commands": ["".join(f"{name:<12}" for name in names[index:index + 6]) for index in range(0, len(names), 6)]}
+        replies.update({f"help {name}": [name.upper(), f"Help for {name}."] for name in names})
+        client = _ScriptedClient(["<10hp 10m 10mv>"], replies)
+        clock = _Clock()
+        bootstrap = Bootstrapper(None, [], "Example", channel=CommandChannel(client, clock=clock, sleep=clock.sleep), defer=True)
+
+        knowledge = bootstrap.bootstrap()
+
+        self.assertEqual(client.sent, ["commands"] + [f"help {name}" for name in names] + ["areas", "who", "look"])
+        self.assertEqual([command.name for command in knowledge.command_records()], names)
+        self.assertTrue(all(knowledge.help_for(name).text == f"Help for {name}." for name in names))
+
     def test_first_login_reads_help_then_world(self):
         client = _ScriptedClient(opening=["Welcome to the server!", "<10hp 10m 10mv>"], replies={"commands": ["look          help          areas         who           "], "help look": ["LOOK", "Look around."], "help help": ["HELP", "Read a help page."], "help areas": ["AREAS", "List the areas."], "help who": ["WHO", "See who is playing."], "areas": [f"{'[1-5] Romy: Temple of Mota':<39}"], "who": ["[1    human    Mag] Example the agent", "Players found: 1"], "look": ["Temple of Mota", "\t\tA quiet temple.", "A goblin is here.", "Marcus is here.", "Example is resting here."]})
         clock = _Clock()

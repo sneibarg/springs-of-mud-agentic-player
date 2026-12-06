@@ -5,6 +5,7 @@ from som_agentic_player.knowledge.WorldKnowledge import HelpTopic
 
 
 _COMMAND_NAME = re.compile(r"[a-z][a-z']*")
+_COMMAND_WIDTH = 12
 _NO_HELP = "no help on that word"
 
 
@@ -26,10 +27,14 @@ def parse_command_names(lines: list[str]) -> list[str]:
         if is_prompt(line):
             continue
         tokens = line.split()
+        cells = [line[index:index + _COMMAND_WIDTH] for index in range(0, len(line), _COMMAND_WIDTH)]
+        fixed_columns = bool(cells) and all(cell.strip() and not re.search(r"\s", cell.strip()) and cell == f"{cell.strip():<{_COMMAND_WIDTH}}"[:len(cell)] for cell in cells)
+        if fixed_columns:
+            tokens = [cell.strip() for cell in cells]
         # Only server-shaped command rows can grant availability. Prose is not a row.
         if any(not _COMMAND_NAME.fullmatch(token.lower()) and not re.fullmatch(r"\W{1,2}", token) for token in tokens):
             continue
-        if len(tokens) > 1 and len(re.split(r"\s{2,}|\t+", line.strip())) != len(tokens):
+        if not fixed_columns and len(tokens) > 1 and len(re.split(r"\s{2,}|\t+", line.strip())) != len(tokens):
             continue
         for token in tokens:
             command = token.strip().lower()

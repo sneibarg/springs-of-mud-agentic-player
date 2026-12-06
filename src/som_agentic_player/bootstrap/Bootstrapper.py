@@ -14,6 +14,7 @@ from som_agentic_player.bootstrap.HelpLesson import HelpLesson
 from som_agentic_player.observe.HelpReader import parse_command_names, parse_help
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.bootstrap.BootstrapCompletion import BootstrapCompletion
+from som_agentic_player.bootstrap.BootstrapLogging import enable_console_logging
 from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
 from som_agentic_player.knowledge.WorldKnowledge import HelpArticle, WorldKnowledge
 from som_agentic_player.prompt.Prompt import Prompt
@@ -51,8 +52,10 @@ class Bootstrapper:
         self._room_evidence = None
 
     def bootstrap(self) -> WorldKnowledge:
+        enable_console_logging()
         progress = self.memory.session.bootstrap
         progress.begin(self.player.name if self.player is not None else "")
+        logger.info("Bootstrap attempt %s started: character=%s defer=%s model_commands=%s request_prompt=%s.", progress.attempt_id, self.self_character, self._defer, self._can_learn_commands(), self.request_prompt)
         self.memory.session.clear_command_availability()
         try:
             self._notify_progress()
@@ -96,8 +99,10 @@ class Bootstrapper:
             if not self._defer:
                 self._send_room_prompts(look_lines)
             progress.finish_collection()
+            logger.info("Bootstrap collection finished: status=%s stages=%s required=%d; %s", progress.status, progress.stages, len(progress.required_ids), WorldKnowledge.summary(self.knowledge))
             self._notify_progress()
         except Exception as exc:
+            logger.error("Bootstrap collection failed: error_type=%s stages=%s.", exc.__class__.__name__, progress.stages)
             progress.status = "incomplete"
             progress.error = str(exc)
             self._notify_progress()
@@ -110,9 +115,11 @@ class Bootstrapper:
 
     def _exchange(self, command: str) -> list[str]:
         try:
+            logger.info("Bootstrap sending %r.", command)
             if self._bound and self.validate is not None:
                 self.validate()
             lines = self.channel.exchange(command)
+            logger.info("Bootstrap reply to %r: lines=%d prompt=%r preview=%r.", command, len(lines), getattr(self.channel, "last_prompt", ""), [line[:200] for line in lines[:3]])
             if self._bound and self.validate is not None:
                 self.validate()
             return lines
@@ -122,6 +129,8 @@ class Bootstrapper:
 
     def _receive(self, lines: list[str], command: str, *, complete: bool = True):
         record = self.observations.receive(lines, command, origin="bootstrap", prompt=getattr(self.channel, "last_prompt", ""), allow_partial_room=True, complete=complete)
+        if command == "commands":
+            logger.info("Bootstrap parsed %d available commands: %s.", len(record.payload.get("available", [])), record.payload.get("available", []))
         progress = self.memory.session.bootstrap
         if complete and progress.status == "collecting":
             if command == "commands":
@@ -310,7 +319,8 @@ class Bootstrapper:
         """Store the server command list and each help page without asking Ollama."""
         command_names = self._remember_commands()
         logger.info("Reading help for the commands the server made available.")
-        for name in command_names:
+        for index, name in enumerate(command_names, start=1):
+            logger.info("Reading raw help for %s (%d/%d).", name, index, len(command_names))
             self._receive(self._exchange(f"help {name}"), f"help {name}")
         self._publish_commands()
 

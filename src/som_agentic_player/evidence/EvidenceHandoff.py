@@ -77,6 +77,7 @@ class EvidenceHandoff:
         if reason == "periodic" and now < self.next_due and len(pending) < self.policy.pending_limit:
             return HandoffResult("pending" if pending else "synchronized", pending=len(pending))
         deadline = now + self.policy.time_budget_s
+        logger.info("KM handoff started: reason=%s pending=%d blocked=%d max_expressions=%d time_budget=%.3fs.", reason, len(pending), len(self.state.blocked), self.policy.max_expressions, self.policy.time_budget_s)
         remaining = [self.policy.max_expressions]
         projection_remaining = [self.policy.max_projection_records]
 
@@ -121,6 +122,7 @@ class EvidenceHandoff:
                     raise KmError("An in-flight mapping plan changed; controlled reprojection is required")
                 self.state.plan_hashes[record.observation_id] = digest
                 index = self.state.next_expression.get(record.observation_id, 0)
+                logger.info("KM handoff evidence=%s kind=%s status=%s expression=%d/%d.", record.observation_id, record.kind, plan.status, index, len(plan.expressions))
                 if index < 0 or index > len(plan.expressions):
                     raise KmError("Invalid handoff expression receipt")
                 if plan.status not in {"mapped", "partial"} or not plan.expressions:
@@ -150,6 +152,7 @@ class EvidenceHandoff:
             self.next_due = self.retry_at
             sent = self.policy.max_expressions - remaining[0]
             self._coverage()
+            logger.warning("KM handoff failed: reason=%s expressions=%d accepted=%d pending=%d retry_delay=%.3fs.", reason, sent, accepted, len(self.journal.pending()), self.policy.retry_delay_s)
             return HandoffResult("failed", sent, accepted, len(self.journal.pending()))
         self._coverage()
         sent = self.policy.max_expressions - remaining[0]
@@ -157,6 +160,7 @@ class EvidenceHandoff:
         self.retry_at = 0.0
         pending = self.journal.pending()
         status = "blocked" if any(record.observation_id in self.state.blocked for record in pending) else "pending" if pending else "synchronized"
+        logger.info("KM handoff finished: reason=%s status=%s expressions=%d accepted=%d pending=%d accepted_through=%d elapsed=%.3fs.", reason, status, sent, accepted, len(pending), self.state.accepted_through, self.clock() - now)
         return HandoffResult(status, sent, accepted, len(pending))
 
     def _coverage(self) -> None:

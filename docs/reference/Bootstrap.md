@@ -32,6 +32,10 @@ Look-prompt item enrichment is accepted only for the captured room ID and observ
 
 Availability is granted only by the parsed server command list, not the categories/help index or model responses. Its observed names precede retained historical/index-only descriptions in the knowledge catalog. Refresh can revoke names while preserving help. Metadata updates use the common immutable KnownCommand and ordered CommandList rules.
 
+Command parsing accepts the server's 12-character columns, including a single separating space after an 11-character name and adjacent full-width names. Legacy rows separated by multiple spaces remain supported.
+
+Bootstrap enables INFO console diagnostics even when embedded in the UI without a configured console handler. Logs include attempt/mode, each bootstrap command, reply line count/prompt and first three lines (up to 200 characters each), parsed command names, help-page progress, final collection stages, and KM handoff batch/receipt progress. A pending or blocked handoff is reported separately from collection. Existing INFO console handlers are reused; startup does not configure the host's root logger or log authentication payloads.
+
 ## Evidence and completion
 
 `ObservationPipeline` folds bootstrap, restored-login verification, and gameplay responses into WorkingMemory and the local WorldKnowledge view. It records immutable raw responses before parsing and creates ordered semantic evidence with source references. Login text and raw responses are local provenance. Commands/help, listed areas, the who roster, and room observations are eligible for later KM mapping. Listed areas do not establish exploration, and who does not establish room presence. Help examples cannot become a live room or fight. Model output has its own sequence and references the server observation; only applied enrichment is eligible for handoff. Failed, malformed, or stale model output remains local for review.
