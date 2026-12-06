@@ -116,8 +116,8 @@ class TestEvidenceHandoff(unittest.TestCase):
         self.assertNotIn(first.observation_id, self.memory.session.evidence.accepted_ids)
         self.assertFalse(self.handoff.synchronize())
         self.assertIn(first.observation_id, self.memory.session.evidence.accepted_ids)
-        self.assertFalse(self.handoff.synchronize())
         self.assertTrue(self.handoff.synchronize())
+        self.assertEqual(len(self.player.calls), 3)
         self.assertIn(second.observation_id, self.memory.session.evidence.accepted_ids)
 
     def test_time_budget_bounds_calls_and_passes_remaining_request_timeout(self):

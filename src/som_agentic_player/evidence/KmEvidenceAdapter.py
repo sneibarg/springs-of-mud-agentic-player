@@ -16,6 +16,10 @@ class KmEvidenceAdapter:
         self._projection = None
         self._projection_player_name = self.player_name
 
+    @property
+    def prefix_fingerprint(self) -> str:
+        return self._projection.fingerprint if self._projection is not None else ""
+
     def plan(self, record, journal, *, proceed=None) -> EvidenceMapping | None:
         """Replay the immutable prefix so retries never read newer mutable session state."""
         if record.sequence < 1 or record.sequence > len(journal.records) or journal.records[record.sequence - 1] != record or record.observation_id != f"{journal.stream_id}:{record.sequence}":
@@ -47,6 +51,7 @@ class KmEvidenceAdapter:
             state["sources"] = state["sources"].copy()
         forms = []
         missing = []
+        command_mapping = False
         try:
             if record.kind == "commands":
                 for command in CommandList.from_json(payload.get("commands", [])).records():
@@ -58,10 +63,12 @@ class KmEvidenceAdapter:
                 for name in state["available"]:
                     state["commands"].remember(name)
                 forms = self._commands(record, state)
+                command_mapping = True
             elif record.kind == "help":
                 name = required_text(payload, "command")
                 state["commands"].remember(name, help_text=payload.get("text", ""))
                 forms = self._commands(record, state)
+                command_mapping = True
             elif record.kind == "model_enrichment":
                 if not payload.get("applied"):
                     return self._result(record, (), ("unapplied model output",))
@@ -69,6 +76,7 @@ class KmEvidenceAdapter:
                     for command in CommandList.from_json(payload["commands"]).records():
                         state["commands"].remember(command.name, category=command.category, help_text=command.help_text)
                     forms = self._commands(record, state)
+                    command_mapping = True
                 else:
                     missing.append("Room item enrichment does not establish gear ownership or an assessed opportunity")
             elif record.kind == "listed_areas":
@@ -110,18 +118,21 @@ class KmEvidenceAdapter:
             state.clear()
             state.update(original)
             return self._result(record, (), (str(exc),))
-        return self._result(record, forms, missing)
+        return self._result(record, forms, missing, mapped_empty=command_mapping)
 
-    def _result(self, record, forms, missing, *, local: bool = False) -> EvidenceMapping:
-        status = "local" if local else "partial" if missing and forms else "unsupported" if missing else "mapped" if forms else "unsupported"
-        return EvidenceMapping(record.observation_id, self.player_name, status, tuple(forms), tuple(missing) or (() if forms or local else ("No supported facts in this observation",)))
+    def _result(self, record, forms, missing, *, local: bool = False, mapped_empty: bool = False) -> EvidenceMapping:
+        status = "local" if local else "partial" if missing and forms else "unsupported" if missing else "mapped" if forms or mapped_empty else "unsupported"
+        return EvidenceMapping(record.observation_id, self.player_name, status, tuple(forms), tuple(missing) or (() if forms or local or mapped_empty else ("No supported facts in this observation",)))
 
     def _commands(self, record, state) -> list[str]:
         forms = []
-        rows = {}
+        rows = state["command_rows"].copy()
         for command in state["commands"].records():
+            previous = rows.get(command.name)
+            if previous is not None and previous[0] == command:
+                continue
             subject = command_frame(self.player_name, command.name, record.observation_id)
-            rows[command.name] = subject
+            rows[command.name] = (command, subject)
             pairs = [("instance-of", "Som-Known-Command"), ("som-command-name", token(command.name))]
             if command.category:
                 pairs.append(("som-command-category", token(command.category.lower())))
@@ -129,7 +140,11 @@ class KmEvidenceAdapter:
                 pairs.append(("som-command-help", km_string(command.help_text)))
             forms.append(now_has(subject, pairs))
         if state["available"] is not None:
-            forms.append(now_has(player_frame(self.player_name), [("som-known-command", seq(rows[name] for name in state["available"]))]))
+            membership = tuple(rows[name][1] for name in state["available"])
+            if membership != state["command_index"]:
+                forms.append(now_has(player_frame(self.player_name), [("som-known-command", seq(membership))]))
+            state["command_index"] = membership
+        state["command_rows"] = rows
         return forms
 
     def _areas(self, record, state) -> tuple[list[str], list[str]]:

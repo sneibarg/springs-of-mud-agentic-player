@@ -1,3 +1,7 @@
+import hashlib
+import json
+from dataclasses import asdict
+
 from som_agentic_player.memory.CommandList import CommandList
 
 
@@ -12,9 +16,10 @@ class EvidenceProjection:
         self.prefixes = [[] for stream in self.streams]
         self.stream_index = 0
         self.prior = {}
-        self.state = {"commands": CommandList(), "available": None, "areas": {}, "rooms": {}, "mobiles": {}, "sources": {}}
+        self.state = {"commands": CommandList(), "available": None, "command_rows": {}, "command_index": None, "areas": {}, "rooms": {}, "mobiles": {}, "sources": {}}
         self.map_record = map_record
         self.last_plan = None
+        self.fingerprint = ""
 
     def valid_for(self, journal, history) -> bool:
         streams = tuple(history) + (journal,)
@@ -47,6 +52,7 @@ class EvidenceProjection:
                     if item.source != "model" or not item.source_ids or any(self.prior[identifier].source != "server" or self.prior[identifier].kind != expected for identifier in item.source_ids):
                         raise ValueError("Model enrichment requires its matching server observation")
                 result = self.map_record(item, self.state)
+                self.fingerprint = hashlib.sha256(json.dumps([self.fingerprint, asdict(item)], sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
                 prefix.append(item)
                 self.prior[item.observation_id] = item
                 self.last_plan = result
@@ -54,3 +60,8 @@ class EvidenceProjection:
                 return self.last_plan
             self.stream_index += 1
             self.prior = {}
+            # Recovery clears historical availability between journals. Publish
+            # this stream's command snapshots/index independently of that cache.
+            self.state["available"] = None
+            self.state["command_rows"] = {}
+            self.state["command_index"] = None

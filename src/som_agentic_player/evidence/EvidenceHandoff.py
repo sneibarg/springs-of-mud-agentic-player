@@ -116,7 +116,7 @@ class EvidenceHandoff:
                     break
                 if plan.observation_id != record.observation_id or plan.player_name != self.player.name:
                     raise KmError("Mapping plan identity does not match handoff")
-                digest = hashlib.sha256(json.dumps([plan.status, plan.expressions, plan.unmapped]).encode("utf-8")).hexdigest()
+                digest = hashlib.sha256(json.dumps([plan.status, plan.expressions, plan.unmapped, getattr(self.adapter, "prefix_fingerprint", "")]).encode("utf-8")).hexdigest()
                 previous = self.state.plan_hashes.get(record.observation_id)
                 if previous is not None and previous != digest:
                     raise KmError("An in-flight mapping plan changed; controlled reprojection is required")
@@ -125,7 +125,7 @@ class EvidenceHandoff:
                 logger.info("KM handoff evidence=%s kind=%s status=%s expression=%d/%d.", record.observation_id, record.kind, plan.status, index, len(plan.expressions))
                 if index < 0 or index > len(plan.expressions):
                     raise KmError("Invalid handoff expression receipt")
-                if plan.status not in {"mapped", "partial"} or not plan.expressions:
+                if plan.status not in {"mapped", "partial"} or plan.status == "partial" and not plan.expressions:
                     self.state.blocked[record.observation_id] = "; ".join(plan.unmapped) or "No transferable mapping"
                     logger.warning("Evidence %s remains unsupported: %s", record.observation_id, self.state.blocked[record.observation_id])
                     continue

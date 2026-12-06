@@ -75,10 +75,10 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         help_page = _record(self.journal, "help", {"command": "invented", "text": 'Read "this"\\\nnext.'})
         output = self.text(help_page)
         self.assertIn('(som-command-help ("Read \\"this\\"\\\\ next."))', output)
-        self.assertNotIn(command_frame(self.adapter.player_name, "invented", help_page.observation_id), self.plan(help_page).expressions[-1])
+        self.assertNotIn("(som-known-command (", output)
         model = _record(self.journal, "model_enrichment", {"applied": True, "commands": [{"name": "invented", "category": "movement"}]}, source="model", source_ids=[commands.observation_id], command="commands")
         self.assertIn("(som-command-category (movement))", self.text(model))
-        self.assertNotIn(command_frame(self.adapter.player_name, "invented", model.observation_id), self.plan(model).expressions[-1])
+        self.assertNotIn("(som-known-command (", self.text(model))
 
     def test_metadata_without_command_observation_has_no_availability_index(self):
         record = _record(self.journal, "help", {"command": "look", "text": "Look around."})
