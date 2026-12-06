@@ -68,7 +68,7 @@ class TestAccountSession(unittest.TestCase):
 
         self.assertEqual(account.list_characters(), "Connect an account before listing characters.")
         connected = account.connect("SpringsOfMUD")
-        self.assertEqual(seen["base_url"], "http://dragon:8169")
+        self.assertEqual(seen["base_url"], "http://localhost:8169")
         self.assertEqual(connected, "Connected as sneibarg. Characters: Example, Other.")
         self.assertEqual(captured["json"]["accountName"], "sneibarg")
         self.assertEqual(captured["json"]["password"], "secret")

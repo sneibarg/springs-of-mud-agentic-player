@@ -9,7 +9,7 @@
   },
   {
     "name": "SpringsOfMUD-alt",
-    "server_url": "http://localhost:8169",
+    "server_url": "http://dragon:8169",
     "account_name": "neibarge",
     "password": "Y2hhbmdlaXQ="
   }

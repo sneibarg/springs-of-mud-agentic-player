@@ -232,3 +232,11 @@ tests/output/
 
 # Runtime-owned identity-bound checkpoints
 state/checkpoints/
+resources/connections.json
+resources/agent_runtime.json
+state/checkpoints/
+session.txt
+connections.json
+*.pyxres
+nul
+NUL

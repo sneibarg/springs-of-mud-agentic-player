@@ -1,6 +1,7 @@
 import logging
 
 from typing import Callable, Optional
+from urllib.parse import urlsplit
 from som_agentic_player.control.RuntimeOperationError import RuntimeOperationError
 
 from som_agentic_player.net.rest.AuthClient import AuthClient
@@ -19,17 +20,17 @@ logger = logging.getLogger(__name__)
 class AccountSession:
     """Connect a saved account, then log on as one of its characters.
 
-    The auth URL and login path come from the caller. Production passes
-    `auth.base_url` and `auth.login_path` from `resources/agent.yml`.
-    The saved connection supplies the account name, password, and an
-    optional telnet host. It does not choose the auth service. The password
-    is deobfuscated only for the login call. Logon refuses a name that was
+    Saved profiles choose the auth service through server_url, matching the UI.
+    The caller supplies the fallback auth URL and the login path. Profiles
+    also supply the account name, password, and optional telnet endpoint.
+    The password is deobfuscated only for the login call. Logon refuses a name that was
     not in the login character list.
     """
 
     def __init__(self, catalog: ConnectionCatalog, *, auth_base_url: str, login_path: str, telnet_host: str, telnet_port: int, auth_client_factory: Optional[Callable[[str], AuthClient]] = None, session_factory: Optional[Callable[[str, int], PlayerSession]] = None):
         self.catalog = catalog
         self.auth_base_url = _required_text(auth_base_url, "auth_base_url").rstrip("/")
+        self._configured_auth_base_url = self.auth_base_url
         self.login_path = _required_text(login_path, "login_path")
         self.telnet_host = _required_text(telnet_host, "telnet_host")
         self.telnet_port = _required_port(telnet_port)
@@ -67,8 +68,12 @@ class AccountSession:
             if strict:
                 raise RuntimeOperationError("credentials_required", "Account name and password are required.", operation="connect")
             return "Account name and password are required."
+        auth_base_url = (connection.server_url.strip().rstrip("/") if connection is not None else "") or self._configured_auth_base_url
         try:
-            client = self._auth_client_factory(self.auth_base_url)
+            endpoint = urlsplit(auth_base_url)
+            if endpoint.scheme not in ("http", "https") or not endpoint.hostname or endpoint.port == 0 or endpoint.username is not None or endpoint.password is not None or endpoint.query or endpoint.fragment or any(character.isspace() or ord(character) < 32 for character in auth_base_url):
+                raise ValueError("Authentication endpoint must be an HTTP(S) URL without credentials, query, or fragment")
+            client = self._auth_client_factory(auth_base_url)
             auth = client.login(account_name, password)
         except Exception as exc:
             logger.warning("Connect failed: %s", exc.__class__.__name__)
@@ -78,20 +83,22 @@ class AccountSession:
         if not client.jwt_token:
             logger.info("Login returned no Authorization token.")
         self.connection = connection
+        self.auth_base_url = auth_base_url
         self.auth_client = client
         self.auth = auth
         return _connected_reply(auth)
 
     def adopt_authenticated(self, context: AuthenticatedContext, *, expected_account_name: str) -> str:
-        if not context.matches_service(self.auth_base_url):
+        if not context.matches_service(self._configured_auth_base_url):
             raise ValueError("Authenticated context belongs to another auth service")
         auth = context.snapshot()
         if auth.account_name.lower() != expected_account_name.lower():
             raise ValueError("Authenticated context does not match the configured agent account")
-        client = self._auth_client_factory(self.auth_base_url)
+        client = self._auth_client_factory(self._configured_auth_base_url)
         client.auth_data = auth
         client.jwt_token = context.jwt_token
         self.connection = None
+        self.auth_base_url = self._configured_auth_base_url
         self.auth_client = client
         self.auth = auth
         return _connected_reply(auth)
