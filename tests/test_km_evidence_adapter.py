@@ -9,11 +9,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.memory.EvidenceJournal import EvidenceJournal
 from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.EvidenceMapping import EvidenceMapping
-from som_agentic_player.play.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.play.KmSyntax import frame, km_string, player_frame, seq, token, unwrap
-from som_agentic_player.play.ObservationPipeline import ObservationPipeline
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
+from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
+from som_agentic_player.km.KmSyntax import frame, km_string, player_frame, seq, token, unwrap
+from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
 
 def _record(journal, kind, payload, **kwargs):

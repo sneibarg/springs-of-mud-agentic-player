@@ -20,14 +20,14 @@ from som_agentic_player.net.rest.CharacterSummary import CharacterSummary
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from som_agentic_player.net.rest.KmClient import KmClient, KmError
 from som_agentic_player.net.rest.KmPlayer import KmPlayer
-from som_agentic_player.play.EvidenceHandoff import EvidenceHandoff
+from som_agentic_player.evidence.EvidenceHandoff import EvidenceHandoff
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.HandoffPolicy import HandoffPolicy
-from som_agentic_player.play.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.play.LevelGoal import LevelGoal
-from som_agentic_player.play.PlayError import PromptTimeout
-from som_agentic_player.play.SessionBinding import SessionBinding
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.evidence.HandoffPolicy import HandoffPolicy
+from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
+from som_agentic_player.channel.PlayError import PromptTimeout
+from som_agentic_player.session.SessionBinding import SessionBinding
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 from tests.test_gameplay_engine import _Clock, _QueueClient, _channel, _Km
 
 
@@ -397,6 +397,7 @@ class TestHandoffLifecycle(unittest.TestCase):
         account.close = lambda: None
         engine = Mock()
         control = Mock()
+        control.mode = "idle"
 
         def drive(on_play, **kwargs):
             on_play()

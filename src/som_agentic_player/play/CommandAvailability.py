@@ -1,8 +1,8 @@
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.CommandChannel import CommandChannel
-from som_agentic_player.play.ObservationPipeline import ObservationPipeline
-from som_agentic_player.play.PlayError import PlayError, PromptTimeout
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.channel.CommandChannel import CommandChannel
+from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
+from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
 
 def restore_commands(channel: CommandChannel, memory: WorkingMemory, knowledge: WorldKnowledge, *, on_prompt=None, validate=None) -> None:

@@ -16,8 +16,11 @@ logger = logging.getLogger(__name__)
 class PlayerControl:
     """Operator commands for one agent process.
 
-    `handle` accepts `idle`, `play`, `bootstrap`, `memory`, `output`, `connect`,
-    `list`, and `logon`. The production caller is the localhost control socket.
+    `handle` accepts `idle`, `play`, `explore`, `bootstrap`, `memory`, `output`,
+    `connect`, `list`, and `logon`. `explore` starts off. `explore on` enables
+    cautious exploration, `explore steady` uses one room scan, `explore bold`
+    walks without scanning, and none of them changes idle or play. The production caller
+    is the localhost control socket.
     `start` reads the same commands from an injected reader. The mode changes
     for `idle` and `play`. `drive` runs on the caller thread. It invokes
     `on_play` once, the first time the mode is play, then `on_step` while the
@@ -31,13 +34,16 @@ class PlayerControl:
 
     IDLE = "idle"
     PLAY = "play"
+    EXPLORE = "explore"
     BOOTSTRAP = "bootstrap"
     MEMORY = "memory"
     OUTPUT = "output"
     CONNECT = "connect"
     LIST = "list"
     LOGON = "logon"
-    GREETING = "Idle. Commands: idle, play, bootstrap, memory, output, connect, list, logon."
+    GREETING = "Idle. Commands: idle, play, explore, bootstrap, memory, output, connect, list, logon."
+    EXPLORE_OFF = "Explore off."
+    EXPLORE_ON = "Explore on. Risk cautious."
     IDLE_REPLY = "Idle."
     PLAY_REPLY = "Play."
     BOOTSTRAP_REPLY = "Bootstrap."
@@ -150,6 +156,8 @@ class PlayerControl:
         parts = line.split(maxsplit=1)
         command = parts[0]
         argument = parts[1] if len(parts) > 1 else ""
+        if command == self.EXPLORE:
+            return self._set_explore(argument)
         if command == self.BOOTSTRAP:
             return self._request_bootstrap()
         if command == self.MEMORY:
@@ -177,6 +185,30 @@ class PlayerControl:
                 return self.PLAY_REPLY
         logger.info("Unknown control command.")
         return self.UNKNOWN_REPLY
+
+    def _set_explore(self, argument: str) -> str:
+        state = self.memory.session.explore
+        verb = argument.strip().lower()
+        if not verb:
+            return self._explore_status()
+        if verb == "off":
+            state.disable()
+            logger.info("Explore is off.")
+            return self._explore_status()
+        if verb == "on":
+            verb = "cautious"
+        if verb in {"cautious", "steady", "bold"}:
+            state.enable(verb)
+            logger.info("Explore is on. Risk is %s.", state.risk)
+            return self._explore_status()
+        logger.info("Unknown control command.")
+        return self.UNKNOWN_REPLY
+
+    def _explore_status(self) -> str:
+        state = self.memory.session.explore
+        if not state.enabled:
+            return self.EXPLORE_OFF
+        return f"Explore on. Risk {state.risk}."
 
     def _request_bootstrap(self) -> str:
         if self.account is not None and not self.account.logged_on:

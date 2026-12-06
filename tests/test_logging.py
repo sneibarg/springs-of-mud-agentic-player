@@ -26,7 +26,7 @@ class TestLogging(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = configure_logging(tmp)
             try:
-                logging.getLogger("som_agentic_player.play.Bootstrapper").info("Reading areas, players, and the current room.")
+                logging.getLogger("som_agentic_player.bootstrap.Bootstrapper").info("Reading areas, players, and the current room.")
                 for handler in logging.getLogger().handlers:
                     handler.flush()
                 text = Path(path).read_text(encoding="utf-8")
@@ -35,7 +35,7 @@ class TestLogging(unittest.TestCase):
         self.assertEqual(os.path.basename(path), "agent.log")
         self.assertIn("Log file", text)
         self.assertIn("[INFO]", text)
-        self.assertIn("som_agentic_player.play.Bootstrapper", text)
+        self.assertIn("som_agentic_player.bootstrap.Bootstrapper", text)
         self.assertIn("Reading areas, players, and the current room.", text)
 
     def test_log_directory_sits_beside_resources(self):

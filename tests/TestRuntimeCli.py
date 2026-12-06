@@ -10,6 +10,17 @@ from som_agentic_player.runtime.RuntimeResult import RuntimeResult
 
 
 class TestRuntimeCli(unittest.TestCase):
+    def test_control_listener_can_be_disabled_in_configuration(self):
+        runtime = Mock()
+        result = RuntimeResult(0)
+        runtime.join.side_effect = [None, result, result]
+        runtime.poll_events.return_value = []
+        with patch("som_agentic_player.main.AgentRuntime", return_value=runtime), patch("som_agentic_player.main.ControlServer") as server:
+            config = SimpleNamespace(control_enabled=False)
+            self.assertEqual(run_agent("Example", config), 0)
+        server.assert_not_called()
+        runtime.request_stop.assert_called_once()
+
     def test_cli_owns_listener_console_output_and_exit_code(self):
         runtime = Mock()
         result = RuntimeResult(0)

@@ -7,12 +7,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.PlaySession import PlaySession
-from som_agentic_player.play import KnowledgeDecoders as decode
+from som_agentic_player.knowledge import KnowledgeDecoders as decode
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.play.KmSyntax import frame
-from som_agentic_player.play.KnowledgeResult import KnowledgeResult
-from som_agentic_player.play.LevelGoal import LevelGoal
+from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
+from som_agentic_player.km.KmSyntax import frame
+from som_agentic_player.knowledge.KnowledgeResult import KnowledgeResult
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from tests.test_gameplay_engine import _QueueClient, _channel, _engine, _LOOK, _SCORE
 from tests.test_knowledge_view import _Player

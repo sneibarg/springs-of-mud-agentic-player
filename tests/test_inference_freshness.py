@@ -14,15 +14,15 @@ from som_agentic_player.memory.CombatState import CombatState
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from som_agentic_player.net.rest.KmClient import KmError
-from som_agentic_player.play.AggressionQuestion import AggressionQuestion
-from som_agentic_player.play.InferenceCoordinator import InferenceCoordinator
-from som_agentic_player.play.InferenceResult import InferenceResult
-from som_agentic_player.play.KmSyntax import request_frame
-from som_agentic_player.play.LevelGoal import LevelGoal
-from som_agentic_player.play.LevelQuestion import LevelQuestion, MobileReading
-from som_agentic_player.play.RegearQuestion import RegearQuestion
-from som_agentic_player.play.RouteQuestion import RouteQuestion
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.knowledge.AggressionQuestion import AggressionQuestion
+from som_agentic_player.knowledge.InferenceCoordinator import InferenceCoordinator
+from som_agentic_player.knowledge.InferenceResult import InferenceResult
+from som_agentic_player.km.KmSyntax import request_frame
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
+from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading
+from som_agentic_player.knowledge.RegearQuestion import RegearQuestion
+from som_agentic_player.knowledge.RouteQuestion import RouteQuestion
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 from tests.test_gameplay_engine import _engine, _QueueClient, _Km, _Situation, _LOOK
 from tests.test_evidence_handoff import _bound
 

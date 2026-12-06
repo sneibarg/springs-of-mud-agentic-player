@@ -4,6 +4,8 @@ On the `AgentRuntime` worker, while the control mode is `play` and the telnet se
 
 `AgentRuntime` processes operation requests at `PlayerControl.drive` boundaries. A play request restores command descriptions and verifies current availability, or runs `Bootstrapper`, before completing its future. `drive` also calls the idempotent `on_play` callback once on entering play. When `bootstrap.initial` already did that work, the engine from that login is kept and `on_play` does not load knowledge a second time. After `on_play`, `drive` calls `GameplayEngine.step` on that same thread. `bootstrap` still runs on that thread, and that iteration does not step. A step that has started finishes its exchange before the mode change is noticed.
 
+`GameplayEngine.observe()` folds queued frames and pending outcomes without choosing a new gameplay action. The host-session adapter uses it before manual handoff and shutdown. A fresh command lease receives a new session wrapper and revalidates observations before resuming.
+
 ## One step
 
 `step` does four things, then returns the command it sent, or an empty string when it waits.
@@ -26,10 +28,11 @@ The rules, in order:
 1. **Danger.** Session combat state says the character is fighting, the last playing prompt has hit points at or below 20, and `flee` is known. Send `flee`.
 2. **Leave a threat.** A mobile is here fighting this character, and this step did not `kill` that mobile. Send an untried exit from the current room. If none is known, send `flee`. If neither is known, wait.
 3. **Look.** This process has no current room, `look` is known, and an earlier look did not fail to name a room. Send `look`. A bootstrap that just finished already has the room, so this rule waits. A restore from knowledge looks once. A direction invalidates location while its exchange is in progress. A complete movement reply establishes the new provisional visit; a recognized refusal keeps the origin; an uncertain reply makes the next step look again. Only a confirmed directional reply establishes a forward map connection.
-4. **No goal.** `resources/agent.yml` has no `goal` section. Wait. The loop still drains.
-5. **Score.** The clock has not folded a score, `score` is known, and an earlier score page did not contain the three lines above. Send `score`.
-6. **Learned objectives.** The [feedback consumers](FeedbackGameplay.md) can execute one supported known-route, investigation, or gear step. Explicit local travel/recovery objectives wait when evidence is missing; without one, remembered experience sources can be investigated after local survey. Replies replace evidence before another decision.
-7. **Level question.** Ask Knowledge Machine, then send the first licensed attempt whose verb is known. While the character is fighting, `kill`, a direction, and `recall` are not sent. The library does not yet identify the opponent, so those hunt results wait instead of starting another attack or leaving the room by a hunt rule.
+4. **Explore.** `explore` is off until the operator enables it. `explore on` and `explore cautious` select cautious. `explore steady` selects steady. `explore bold` selects bold. These are the same three notches as `som-notch` on `Som-Goal-View`. Cautious sends `scan <direction>` for the first untried exit that has not been scanned on this visit. The server looks up to three rooms along that direction. `You peer intently <direction>.` starts a readable reply. Steady sends bare `scan` once for the visit. `Looking around you see:` is that survey, and `nearby to the <direction>` names who is in the adjacent room. Someone `right here` does not name an exit. A direction is avoided only when a mobile named on that scan is already known to be aggressive and this character has not traveled that exit. An exit is traveled when this visit has taken it or its room record already has a destination. Any other being leaves the exit open. The next step takes the first untried exit left open. A reply that cannot be read is not taken and is not scanned again this visit. Without `scan`, cautious and steady wait. Bold does not send `scan`. It takes the first untried known exit. Explore does not continue into the level question.
+5. **No goal.** `resources/agent.yml` has no `goal` section. Wait. The loop still drains.
+6. **Score.** The clock has not folded a score, `score` is known, and an earlier score page did not contain the three lines above. Send `score`.
+7. **Learned objectives.** The [feedback consumers](FeedbackGameplay.md) can execute one supported known-route, investigation, or gear step. Explicit local travel/recovery objectives wait when evidence is missing; without one, remembered experience sources can be investigated after local survey. Replies replace evidence before another decision.
+8. **Level question.** Ask Knowledge Machine, then send the first licensed attempt whose verb is known. While the character is fighting, `kill`, a direction, and `recall` are not sent. The library does not yet identify the opponent, so those hunt results wait instead of starting another attack or leaving the room by a hunt rule.
 
 `goal` is optional:
 
@@ -50,6 +53,8 @@ The engine keeps room/exit freshness, unusable-reply markers, and the latest pro
 A consider is fresh only after this visit's `consider` reply estimated the identified current encounter. Freshness is keyed by encounter ID and is invalidated by disappearance, changed auras, fighting, or a new visit. Duplicate ambiguous target names cannot license an attack or consider command. A stale consider is given to the question with no outlook, so the library surveys it again. Players and historical sightings are not put on that list. Consider replies are linked to the pending action's encounter ID rather than filed as fresh evidence for every matching name. A notch stored from an earlier question is clamped to the current `goal.risk` before the question is built.
 
 `som-flee-floor` on the question is 20. That is the same threshold as the danger rule.
+
+A complete room visited while explore is on is appended to `session.explore.room_ids`. `session.explore.assertions` is then rebuilt as KM `now-has` expressions: one `Som-Room-Exit` for each active exit, one `Som-Explored-Room` for the place, and one `som-explored-room` sequence on the player situation. The player name is the KM situation name. Each expression is the body accepted by `POST /km/players/{player}/assertions`. The step stores that list and does not post it. The evidence handoff still submits the journal's own mapping of the same look.
 
 ## Knowledge Machine
 

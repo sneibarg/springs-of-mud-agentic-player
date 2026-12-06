@@ -5,7 +5,7 @@ from som_agentic_player.cli.ControlClient import ControlClient, UnknownCommand
 from som_agentic_player.cli.ControlProtocol import DEFAULT_HOST, DEFAULT_PORT
 
 
-USAGE = "Usage: som-agentic-control [--port PORT] <command>\n" "Commands: idle, play, bootstrap, list, connect <name>, logon <name>, " "memory, output [on|off|file [off|path]]"
+USAGE = "Usage: som-agentic-control [--port PORT] <command>\n" "Commands: idle, play, explore [on|off|cautious|steady|bold], bootstrap, list, connect <name>, logon <name>, " "memory, output [on|off|file [off|path]]"
 
 
 def main(argv: list[str] | None = None) -> int:

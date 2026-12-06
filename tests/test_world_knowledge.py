@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from som_agentic_player.play.WorldKnowledge import AreaRecord, BeingRecord, HelpTopic, PlayerRecord, RoomSnapshot, WorldKnowledge
+from som_agentic_player.knowledge.WorldKnowledge import AreaRecord, BeingRecord, HelpTopic, PlayerRecord, RoomSnapshot, WorldKnowledge
 
 
 

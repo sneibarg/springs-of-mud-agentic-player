@@ -14,14 +14,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.InferenceRequest import InferenceRequest
 from som_agentic_player.memory.PlayClock import PlayClock
-from som_agentic_player.play.AggressionQuestion import AggressionQuestion
-from som_agentic_player.play.KmSyntax import frame, now_has, request_frame, seq
-from som_agentic_player.play.LevelGoal import LevelGoal
-from som_agentic_player.play.LevelQuestion import LevelQuestion, MobileReading
-from som_agentic_player.play.RegearQuestion import RegearQuestion
-from som_agentic_player.play.RouteQuestion import RouteQuestion
-from som_agentic_player.play import KnowledgeQuestions as typed
-from som_agentic_player.play import KnowledgeDecoders as decode
+from som_agentic_player.knowledge.AggressionQuestion import AggressionQuestion
+from som_agentic_player.km.KmSyntax import frame, now_has, request_frame, seq
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
+from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading
+from som_agentic_player.knowledge.RegearQuestion import RegearQuestion
+from som_agentic_player.knowledge.RouteQuestion import RouteQuestion
+from som_agentic_player.knowledge import KnowledgeQuestions as typed
+from som_agentic_player.knowledge import KnowledgeDecoders as decode
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 
 

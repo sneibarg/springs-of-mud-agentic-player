@@ -1,49 +1,96 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict
+from urllib.parse import urlsplit
 
 from som_agentic_player.agent.AgentCollection import AgentCollection
-from som_agentic_player.play.LevelGoal import LevelGoal
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
 
 
 @dataclass(frozen=True)
 class AgentConfig:
     auth_base_url: str
     login_path: str
-    telnet_host: str
-    telnet_port: int
-    telnet_replace_existing: str
-    api_base_url: str
-    agents_path: str
-    prompts_path: str
-    ollama_base_url: str
-    ollama_path: str
-    database: str
-    collection_name: str
-    collection_path: Path
-    connections_path: Path
-    control_host: str
-    control_port: int
-    initial_bootstrap: bool
-    defer_bootstrap: bool
-    km_base_url: str
-    km_query_path: str
-    km_assertions_path: str
-    km_baseline_path: str
-    level_goal: LevelGoal | None
+    telnet_host: str = "localhost"
+    telnet_port: int = 6969
+    telnet_replace_existing: str = "Y"
+    api_base_url: str = "http://dragon:9080"
+    agents_path: str = "/api/v1/agents"
+    prompts_path: str = "/api/v1/agent-prompts"
+    ollama_base_url: str = "http://localhost:9081"
+    ollama_path: str = "/ollama/completions"
+    database: str = AgentCollection.DATABASE
+    collection_name: str = AgentCollection.NAME
+    collection_path: Path | None = None
+    connections_path: Path | None = None
+    control_host: str = "127.0.0.1"
+    control_port: int = 9711
+    initial_bootstrap: bool = False
+    defer_bootstrap: bool = False
+    km_base_url: str | None = None
+    km_query_path: str = "/km/query"
+    km_assertions_path: str = "/km/assertions"
+    km_baseline_path: str = "/km/baseline"
+    level_goal: LevelGoal | None = None
     km_players_path: str = "/km/players"
     checkpoint_directory: Path | None = None
+    base_directory: Path | None = None
+    control_enabled: bool = True
+
+    def __post_init__(self) -> None:
+        for field, name in (("auth_base_url", "auth.base_url"), ("api_base_url", "api.base_url"), ("ollama_base_url", "ollama.base_url")):
+            object.__setattr__(self, field, _base_url(getattr(self, field), name))
+        if not isinstance(self.login_path, str) or not self.login_path.strip().startswith("/"):
+            raise ValueError("auth.login_path is required")
+        object.__setattr__(self, "login_path", self.login_path.strip())
+        object.__setattr__(self, "telnet_host", _text(self.telnet_host, "telnet.host"))
+        object.__setattr__(self, "telnet_port", _port(self.telnet_port, "telnet.port"))
+        replacement = _text(self.telnet_replace_existing, "telnet.replace_existing").upper()
+        if replacement not in ("Y", "N"):
+            raise ValueError("telnet.replace_existing must be Y or N")
+        object.__setattr__(self, "telnet_replace_existing", replacement)
+        if self.database != AgentCollection.DATABASE or self.collection_name != AgentCollection.NAME:
+            raise ValueError(f"Expected {AgentCollection.DATABASE}.{AgentCollection.NAME}, got {self.database}.{self.collection_name}")
+        object.__setattr__(self, "control_host", _loopback_host(self.control_host))
+        object.__setattr__(self, "control_port", _port(self.control_port, "control.port"))
+        for field, name in (("initial_bootstrap", "bootstrap.initial"), ("defer_bootstrap", "bootstrap.defer"), ("control_enabled", "control.enabled")):
+            if not isinstance(getattr(self, field), bool):
+                raise ValueError(f"{name} must be a boolean")
+        for field, name in (("agents_path", "api.agents_path"), ("prompts_path", "api.prompts_path"), ("ollama_path", "ollama.path"), ("km_query_path", "km.query_path"), ("km_assertions_path", "km.assertions_path"), ("km_baseline_path", "km.baseline_path"), ("km_players_path", "km.players_path")):
+            object.__setattr__(self, field, _api_path(getattr(self, field), name))
+        km_url = self.ollama_base_url if self.km_base_url is None or self.km_base_url == "" else _base_url(self.km_base_url, "km.base_url")
+        object.__setattr__(self, "km_base_url", km_url)
+        base = _path(self.base_directory, "base_directory", None)
+        object.__setattr__(self, "base_directory", base)
+        for field, name in (("collection_path", "collection.path"), ("connections_path", "connections.path"), ("checkpoint_directory", "runtime.checkpoint_directory")):
+            object.__setattr__(self, field, _path(getattr(self, field), name, base))
+        if self.level_goal is not None:
+            if not isinstance(self.level_goal, LevelGoal):
+                raise ValueError("level_goal must be a LevelGoal or None")
+            LevelGoal.from_section({"kind": self.level_goal.kind, "level": self.level_goal.target_level, "risk": self.level_goal.risk, "minutes": self.level_goal.minutes})
 
     @classmethod
-    def load(cls, path: str) -> "AgentConfig":
+    def load(cls, path: str | Path) -> "AgentConfig":
         import yaml
 
         config_path = Path(path).resolve()
         with config_path.open(encoding="utf-8") as handle:
-            raw = yaml.safe_load(handle) or {}
-        if not isinstance(raw, dict):
+            raw = yaml.safe_load(handle)
+        if raw is None:
+            raw = {}
+        if not isinstance(raw, Mapping):
             raise ValueError(f"{config_path} must be a YAML mapping")
+        raw = dict(raw)
+        for section, key, default in (("collection", "path", f"resources/collections/{AgentCollection.FILENAME}"), ("connections", "path", "resources/connections.json"), ("runtime", "checkpoint_directory", "state/checkpoints")):
+            values = dict(_section(raw, section))
+            values.setdefault(key, default)
+            raw[section] = values
+        return cls.from_mapping(raw, base_directory=_repo_root(config_path))
 
+    @classmethod
+    def from_mapping(cls, raw: Mapping, *, base_directory: str | Path | None = None) -> "AgentConfig":
+        if not isinstance(raw, Mapping):
+            raise ValueError("Configuration must be a mapping")
         auth = _section(raw, "auth")
         telnet = _section(raw, "telnet")
         api = _section(raw, "api")
@@ -51,88 +98,76 @@ class AgentConfig:
         collection = _section(raw, "collection")
         connections = _section(raw, "connections")
         control = _section(raw, "control")
-        auth_base_url = str(auth.get("base_url", "")).strip().rstrip("/")
-        login_path = str(auth.get("login_path", "")).strip()
-        if not auth_base_url:
-            raise ValueError("auth.base_url is required")
-        if not login_path.startswith("/"):
-            raise ValueError("auth.login_path is required")
-        api_base_url = str(api.get("base_url", "http://dragon:9080")).rstrip("/")
-        replace_existing = str(telnet.get("replace_existing", "Y")).strip().upper()[:1] or "Y"
-        if replace_existing not in ("Y", "N"):
-            raise ValueError("telnet.replace_existing must be Y or N")
-        database = str(collection.get("database", AgentCollection.DATABASE))
-        collection_name = str(collection.get("name", AgentCollection.NAME))
-        if database != AgentCollection.DATABASE or collection_name != AgentCollection.NAME:
-            raise ValueError(f"Expected {AgentCollection.DATABASE}.{AgentCollection.NAME}, " f"got {database}.{collection_name}")
-
-        collection_path = Path(str(collection.get("path", f"resources/collections/{AgentCollection.FILENAME}")))
-        if not collection_path.is_absolute():
-            collection_path = _repo_root(config_path) / collection_path
-        connections_path = Path(str(connections.get("path", "resources/connections.json")))
-        if not connections_path.is_absolute():
-            connections_path = _repo_root(config_path) / connections_path
-        control_host = _loopback_host(control.get("host", "127.0.0.1"))
-        try:
-            control_port = int(control.get("port", 9711))
-        except (TypeError, ValueError):
-            raise ValueError("control.port must be a TCP port") from None
-        if not 1 <= control_port <= 65535:
-            raise ValueError("control.port must be a TCP port")
         bootstrap = _section(raw, "bootstrap")
-        initial_bootstrap = bootstrap.get("initial", False)
-        if not isinstance(initial_bootstrap, bool):
-            raise ValueError("bootstrap.initial must be a boolean")
-        defer_bootstrap = bootstrap.get("defer", False)
-        if not isinstance(defer_bootstrap, bool):
-            raise ValueError("bootstrap.defer must be a boolean")
-        ollama_base_url = str(ollama.get("base_url", "http://localhost:9081")).rstrip("/")
-        ollama_path = str(ollama.get("path", "/ollama/completions"))
-        km = raw.get("km", None)
-        if km is None:
-            km = {}
-        if not isinstance(km, dict):
-            raise ValueError("Config section 'km' must be a mapping")
-        km_base_url = str(km.get("base_url", "")).strip().rstrip("/") or ollama_base_url
-        goal_value = raw.get("goal", None)
-        level_goal = None
-        if goal_value is not None:
-            if not isinstance(goal_value, dict):
-                raise ValueError("Config section 'goal' must be a mapping")
-            level_goal = LevelGoal.from_section(goal_value)
+        km = _section(raw, "km") if raw.get("km") is not None else {}
         runtime = _section(raw, "runtime")
-        checkpoint_value = runtime.get("checkpoint_directory", "state/checkpoints")
-        if not isinstance(checkpoint_value, str) or not checkpoint_value.strip():
-            raise ValueError("runtime.checkpoint_directory must be a nonempty path")
-        checkpoint_directory = Path(checkpoint_value.strip())
-        if not checkpoint_directory.is_absolute():
-            checkpoint_directory = _repo_root(config_path) / checkpoint_directory
-
-        return cls(checkpoint_directory=checkpoint_directory, auth_base_url=auth_base_url, login_path=login_path, telnet_host=str(telnet.get("host", "localhost")), telnet_port=int(telnet.get("port", 6969)), telnet_replace_existing=replace_existing, api_base_url=api_base_url, agents_path=_api_path(api.get("agents_path", "/api/v1/agents")), prompts_path=_api_path(api.get("prompts_path", "/api/v1/agent-prompts")), ollama_base_url=ollama_base_url, ollama_path=ollama_path, database=database, collection_name=collection_name, collection_path=collection_path, connections_path=connections_path, control_host=control_host, control_port=control_port, initial_bootstrap=initial_bootstrap, defer_bootstrap=defer_bootstrap, km_base_url=km_base_url, km_query_path=_api_path(km.get("query_path", "/km/query")), km_assertions_path=_api_path(km.get("assertions_path", "/km/assertions")), km_baseline_path=_api_path(km.get("baseline_path", "/km/baseline")), level_goal=level_goal, km_players_path=_api_path(km.get("players_path", "/km/players")))
+        goal = raw.get("goal")
+        level_goal = None if goal is None else LevelGoal.from_section(dict(goal) if isinstance(goal, Mapping) else goal)
+        return cls(auth_base_url=auth.get("base_url", ""), login_path=auth.get("login_path", ""), telnet_host=telnet.get("host", "localhost"), telnet_port=telnet.get("port", 6969), telnet_replace_existing=telnet.get("replace_existing", "Y"), api_base_url=api.get("base_url", "http://dragon:9080"), agents_path=api.get("agents_path", "/api/v1/agents"), prompts_path=api.get("prompts_path", "/api/v1/agent-prompts"), ollama_base_url=ollama.get("base_url", "http://localhost:9081"), ollama_path=ollama.get("path", "/ollama/completions"), database=collection.get("database", AgentCollection.DATABASE), collection_name=collection.get("name", AgentCollection.NAME), collection_path=collection.get("path"), connections_path=connections.get("path"), control_host=control.get("host", "127.0.0.1"), control_port=control.get("port", 9711), control_enabled=control.get("enabled", True), initial_bootstrap=bootstrap.get("initial", False), defer_bootstrap=bootstrap.get("defer", False), km_base_url=km.get("base_url"), km_query_path=km.get("query_path", "/km/query"), km_assertions_path=km.get("assertions_path", "/km/assertions"), km_baseline_path=km.get("baseline_path", "/km/baseline"), km_players_path=km.get("players_path", "/km/players"), checkpoint_directory=runtime.get("checkpoint_directory"), level_goal=level_goal, base_directory=base_directory)
 
 
-def _api_path(value: object) -> str:
-    path = str(value or "").strip()
-    if not path.startswith("/"):
-        path = f"/{path}"
-    return path
+def _text(value, name: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{name} is required")
+    return value.strip()
 
 
-def _section(raw: Dict[str, Any], name: str) -> Dict[str, Any]:
+def _base_url(value, name: str) -> str:
+    text = _text(value, name).rstrip("/")
+    try:
+        parsed = urlsplit(text)
+        valid = parsed.scheme in ("http", "https") and parsed.hostname and parsed.port != 0 and parsed.username is None and parsed.password is None and not parsed.query and not parsed.fragment and not any(character.isspace() for character in text)
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ValueError(f"{name} must be an HTTP(S) URL without credentials, query, or fragment")
+    return text
+
+
+def _port(value, name: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, (int, str)):
+        raise ValueError(f"{name} must be a TCP port")
+    try:
+        port = int(value)
+    except ValueError:
+        raise ValueError(f"{name} must be a TCP port") from None
+    if not 1 <= port <= 65535:
+        raise ValueError(f"{name} must be a TCP port")
+    return port
+
+
+def _api_path(value, name: str) -> str:
+    path = _text(value, name)
+    return path if path.startswith("/") else f"/{path}"
+
+
+def _path(value, name: str, base: Path | None) -> Path | None:
+    if value is None:
+        return None
+    if not isinstance(value, (str, Path)) or not str(value).strip():
+        raise ValueError(f"{name} must be a nonempty path or None")
+    path = Path(str(value).strip())
+    if path.drive and not path.is_absolute():
+        raise ValueError(f"{name} must not be drive-relative")
+    if not path.is_absolute():
+        if base is None:
+            raise ValueError(f"{name} requires an absolute path or an explicit base_directory")
+        path = base / path
+    return path.resolve()
+
+
+def _section(raw: Mapping, name: str) -> Mapping:
     value = raw.get(name, {})
-    if not isinstance(value, dict):
+    if not isinstance(value, Mapping):
         raise ValueError(f"Config section '{name}' must be a mapping")
     return value
 
 
-def _loopback_host(value: object) -> str:
-    cleaned = str(value or "").strip().lower()
-    if cleaned in {"localhost", "127.0.0.1"}:
+def _loopback_host(value) -> str:
+    if isinstance(value, str) and value.strip().lower() in {"localhost", "127.0.0.1"}:
         return "127.0.0.1"
     raise ValueError("Control host must be localhost")
 
 
 def _repo_root(config_path: Path) -> Path:
-    if config_path.parent.name == "resources":
-        return config_path.parent.parent
-    return config_path.parent
+    return config_path.parent.parent if config_path.parent.name == "resources" else config_path.parent

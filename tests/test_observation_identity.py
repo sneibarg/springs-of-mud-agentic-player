@@ -14,10 +14,10 @@ from som_agentic_player.memory.SessionRoom import SessionRoom
 from som_agentic_player.memory.PlayClock import PlayClock
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.Bootstrapper import Bootstrapper
-from som_agentic_player.play.MemoryObservation import apply_room_observation, observe_line
-from som_agentic_player.play.WorldReader import parse_room
-from som_agentic_player.play.WorldKnowledge import PlayerRecord
+from som_agentic_player.bootstrap.Bootstrapper import Bootstrapper
+from som_agentic_player.observe.MemoryObservation import apply_room_observation, observe_line
+from som_agentic_player.observe.WorldReader import parse_room
+from som_agentic_player.knowledge.WorldKnowledge import PlayerRecord
 from tests.test_gameplay_engine import _channel, _engine, _Km, _QueueClient
 from tests.test_bootstrapper import _Model
 from som_agentic_player.prompt.Prompt import Prompt

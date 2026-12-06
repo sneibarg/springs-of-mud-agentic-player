@@ -13,14 +13,14 @@ from som_agentic_player.runtime.RuntimeSession import _begin_play
 from som_agentic_player.memory.KnownCommand import KnownCommand
 from som_agentic_player.memory.PlaySession import PlaySession
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.Bootstrapper import Bootstrapper
+from som_agentic_player.bootstrap.Bootstrapper import Bootstrapper
 from som_agentic_player.play.CommandAvailability import restore_commands
-from som_agentic_player.play.CommandSituation import assert_learned, available_commands
+from som_agentic_player.evidence.CommandSituation import assert_learned, available_commands
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.HelpReader import parse_command_names
+from som_agentic_player.observe.HelpReader import parse_command_names
 from som_agentic_player.memory.PlayClock import PlayClock
-from som_agentic_player.play.PlayError import PromptTimeout
-from som_agentic_player.play.WorldKnowledge import HelpTopic, WorldKnowledge
+from som_agentic_player.channel.PlayError import PromptTimeout
+from som_agentic_player.knowledge.WorldKnowledge import HelpTopic, WorldKnowledge
 from tests.test_command_situation import _Player
 from tests.test_gameplay_engine import _channel, _engine, _Km, _QueueClient
 

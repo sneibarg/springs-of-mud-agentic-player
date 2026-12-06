@@ -7,9 +7,9 @@ from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from som_agentic_player import Agent, AgentRuntime
+from som_agentic_player import Agent, AgentRuntime, RuntimeOperationError
 from som_agentic_player.net.local.RuntimeControl import RuntimeControl
-from som_agentic_player.play.PlayError import PlayError
+from som_agentic_player.channel.PlayError import PlayError
 
 
 MODULE = "som_agentic_player.runtime.RuntimeSession."
@@ -78,14 +78,14 @@ class TestAgentRuntime(unittest.TestCase):
 
         self.engine.step.side_effect = step
         self._start()
-        self.assertEqual(self.runtime.play().result(timeout=2), "Play.")
+        self.assertEqual(self.runtime.play().result(timeout=2).message, "Play.")
         self.assertTrue(entered.wait(2))
         idle = self.runtime.idle()
         cancelled = self.runtime.connect("ignored")
         self.assertTrue(cancelled.cancel())
         self.assertFalse(idle.done())
         release.set()
-        self.assertEqual(idle.result(timeout=2), "Idle.")
+        self.assertEqual(idle.result(timeout=2).message, "Idle.")
         self.assertEqual(self.runtime.status().mode, "idle")
         self.account.connect.assert_not_called()
         self.assertNotEqual(step_threads[0], threading.get_ident())
@@ -98,7 +98,7 @@ class TestAgentRuntime(unittest.TestCase):
     def test_bootstrap_completes_on_worker_without_changing_idle_mode(self):
         self._logged_on()
         self._start()
-        self.assertEqual(self.runtime.bootstrap().result(timeout=2), "Bootstrap.")
+        self.assertEqual(self.runtime.bootstrap().result(timeout=2).message, "Bootstrap.")
         self.assertTrue(self.begin.call_args.kwargs["force"])
         self.assertEqual(self.runtime.status().mode, "idle")
         self.engine.step.assert_not_called()
@@ -145,7 +145,7 @@ class TestAgentRuntime(unittest.TestCase):
         direct = self.runtime.bootstrap()
         self.assertFalse(direct.done())
         release.set()
-        self.assertEqual(direct.result(timeout=2), "Bootstrap.")
+        self.assertEqual(direct.result(timeout=2).message, "Bootstrap.")
 
     def test_failed_initial_login_preserves_idle_runtime_for_operator_retry(self):
         self.config.initial_bootstrap = True
@@ -159,7 +159,7 @@ class TestAgentRuntime(unittest.TestCase):
 
     def test_reconnect_invalidates_engine_before_resuming(self):
         self._logged_on()
-        self.account.connect.side_effect = lambda name: setattr(self.account, "auth", object()) or "Connected."
+        self.account.connect.side_effect = lambda name, **kwargs: setattr(self.account, "auth", object()) or "Connected."
         self._start()
         self.runtime.play().result(timeout=2)
         self.runtime.connect("saved").result(timeout=2)
@@ -215,7 +215,7 @@ class TestAgentRuntime(unittest.TestCase):
         self.account.close.assert_called_once()
 
     def test_invalid_requests_and_stop_before_start_have_no_side_effects(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaises(RuntimeOperationError):
             self.runtime.submit("dance").result()
         with self.assertRaises(RuntimeError):
             self.runtime.play().result()
@@ -225,6 +225,13 @@ class TestAgentRuntime(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.runtime.start()
         self.registry.assert_not_called()
+
+    def test_manual_handoff_is_unavailable_for_runtime_owned_sessions(self):
+        self._start()
+        from som_agentic_player import HostSessionBusy
+        with self.assertRaises(RuntimeOperationError):
+            self.runtime.manual().result(timeout=2)
+        self.assertEqual(self.runtime.status().state, "running")
 
     def test_step_failure_reports_error_and_always_closes_owned_resources(self):
         self._logged_on()
@@ -279,7 +286,7 @@ class TestAgentRuntime(unittest.TestCase):
         self._logged_on()
         self.begin.side_effect = SystemExit("unexpected dependency exit")
         self._start()
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(RuntimeOperationError):
             self.runtime.bootstrap().result(timeout=2)
         self.assertEqual(self.runtime.join(2).exit_code, 1)
         self.account.close.assert_called_once()
@@ -309,6 +316,7 @@ class TestAgentRuntime(unittest.TestCase):
             self.runtime.poll_events(0)
 
     def test_embedded_operations_do_not_print_or_start_a_control_socket(self):
+        self.account.auth = SimpleNamespace(account_name="account", player_character_list=[])
         stdout, stderr = io.StringIO(), io.StringIO()
         with patch("som_agentic_player.main.ControlServer", side_effect=AssertionError("listener opened")), redirect_stdout(stdout), redirect_stderr(stderr):
             self._start()

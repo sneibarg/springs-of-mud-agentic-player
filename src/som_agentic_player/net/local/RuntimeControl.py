@@ -1,4 +1,5 @@
 from som_agentic_player.runtime.AgentRuntime import AgentRuntime
+from som_agentic_player.control.RuntimeOperationError import RuntimeOperationError
 
 
 class RuntimeControl:
@@ -17,6 +18,8 @@ class RuntimeControl:
             future = self.runtime.submit(command)
             if command in ("idle", "play", "bootstrap") and not future.done():
                 return command.capitalize() + "."
-            return future.result()
+            return future.result().message
+        except RuntimeOperationError as exc:
+            return str(exc)
         except Exception:
             return "Agent runtime is unavailable."

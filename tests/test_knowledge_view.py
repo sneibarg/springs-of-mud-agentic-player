@@ -10,11 +10,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
-from som_agentic_player.play import KmReader as km
-from som_agentic_player.play.KnowledgeResult import KnowledgeResult
-from som_agentic_player.play.LevelGoal import LevelGoal
-from som_agentic_player.play.LevelQuestion import LevelQuestion
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.km import KmReader as km
+from som_agentic_player.knowledge.KnowledgeResult import KnowledgeResult
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
+from som_agentic_player.knowledge.LevelQuestion import LevelQuestion
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
 
 class _Player:

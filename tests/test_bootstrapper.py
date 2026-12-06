@@ -8,13 +8,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from pathlib import Path
 
-from som_agentic_player.play.Bootstrapper import Bootstrapper
-from som_agentic_player.play.CategoryLesson import CategoryLesson
-from som_agentic_player.play.CommandLesson import CommandLesson
-from som_agentic_player.play.HelpLesson import HelpLesson
-from som_agentic_player.play.CommandChannel import CommandChannel
-from som_agentic_player.play.PlayError import AuthenticationRejected, CharacterSavePending
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.bootstrap.Bootstrapper import Bootstrapper
+from som_agentic_player.bootstrap.CategoryLesson import CategoryLesson
+from som_agentic_player.bootstrap.CommandLesson import CommandLesson
+from som_agentic_player.bootstrap.HelpLesson import HelpLesson
+from som_agentic_player.channel.CommandChannel import CommandChannel
+from som_agentic_player.channel.PlayError import AuthenticationRejected, CharacterSavePending
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 from som_agentic_player.prompt.Prompt import Prompt
 from som_agentic_player.prompt.PromptCollection import PromptCollection
 

@@ -8,9 +8,9 @@ from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.PlaySession import PlaySession
 from som_agentic_player.memory.SessionBeing import SessionBeing
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.play.PlayError import AuthenticationRejected, PromptTimeout
-from som_agentic_player.play.WorldKnowledge import PlayerRecord
+from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
+from som_agentic_player.channel.PlayError import AuthenticationRejected, PromptTimeout
+from som_agentic_player.knowledge.WorldKnowledge import PlayerRecord
 from tests.test_gameplay_engine import _QueueClient, _channel, _engine, _LOOK, _SCORE
 
 

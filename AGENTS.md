@@ -33,7 +33,7 @@ Open a reference when the work touches that area.
 - A class or dataclass that has functions, or that is about to gain them, lives in its own file. Name that file with the type's PascalCase name. Extract the type before adding the function when it currently shares a module. A class whose body is only fields, a docstring, or `pass` may stay beside the code that uses it. Domain objects are dataclasses with `from_json`.
 - Normalize camelCase collection and service fields to snake_case at the boundary. Internal fields stay snake_case.
 - Registries expose lookup by agent name. Raise when a required agent is missing or disabled.
-- Keep game sockets inside `src/net`. The local control listener is `src/net/local`. The CLI invoker is the other end of that socket. `src/play` may send and read lines through `CommandChannel`, and agent documents do not open sockets.
+- Keep game sockets inside `src/net`. The local control listener is `src/net/local`. The CLI invoker is the other end of that socket. `CommandChannel` lives in `src/som_agentic_player/channel`. The play step, bootstrap, and readers send and read lines through it. Agent documents do not open sockets.
 - Use the standard library `logging` module. Do not log passwords, JWTs, or `Authorization` headers.
 - Preserve the telnet client's refusal of option negotiation. The game server speaks telnet IAC; the client answers `WILL` with `DONT` and `DO` with `WONT`.
 

@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.control.PlayerControl import PlayerControl
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
 
 class TestMemoryDiagnostics(unittest.TestCase):

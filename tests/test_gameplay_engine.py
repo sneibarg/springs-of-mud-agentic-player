@@ -7,11 +7,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
-from som_agentic_player.play.CommandChannel import CommandChannel, PromptTimeout
+from som_agentic_player.channel.CommandChannel import CommandChannel, PromptTimeout
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.LevelGoal import LevelGoal
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
 from som_agentic_player.memory.PlayClock import PlayClock
-from som_agentic_player.play.WorldKnowledge import PlayerRecord, RoomSnapshot, WorldKnowledge
+from som_agentic_player.knowledge.WorldKnowledge import PlayerRecord, RoomSnapshot, WorldKnowledge
 
 
 class _Clock:
@@ -310,6 +310,121 @@ class TestGameplayEngine(unittest.TestCase):
         self.assertNotIn("Marcus", text)
         self.assertIn("(som-outlook (safe))", text)
         self.assertIn("(som-fresh (t))", text)
+
+    def test_cautious_explore_scans_each_direction_and_stores_km_assertions(self):
+        client = _QueueClient()
+        client.on_send["look"] = ["The Temple of Mota", "A quiet temple.", "Obvious exits:", "North", "East", "<30hp 100m 100mv>"]
+        client.on_send["scan north"] = ["You peer intently north.", "a goblin, nearby to the north.", "a wolf, not far north.", "a dragon, off in the distance north.", "<30hp 100m 100mv>"]
+        client.on_send["scan east"] = ["You peer intently east.", "<30hp 100m 100mv>"]
+        client.on_send["east"] = ["The East Road", "Dust.", "Obvious exits:", "West", "<30hp 100m 100mv>"]
+        player = _Situation('((:args engage combat kill goblin))')
+        engine = _engine(client, _Km("nil"), commands=["look", "scan", "north", "east", "score"], player=player)
+        engine.memory.session.explore.enable()
+
+        self.assertEqual(engine.step(), "look")
+        engine.memory.note_aggressive("a goblin")
+        engine.memory.note_aggressive("a wolf")
+        engine.memory.note_aggressive("a dragon")
+        self.assertEqual(engine.step(), "scan north")
+        self.assertEqual(engine.step(), "scan east")
+        self.assertEqual(engine.step(), "east")
+        self.assertEqual(client.sent, ["look", "scan north", "scan east", "east"])
+        self.assertEqual(player.queries, [])
+        stored = "\n".join(engine.memory.session.explore.assertions)
+        self.assertIn("(instance-of (Som-Explored-Room))", stored)
+        self.assertIn('(som-place-name ("The Temple of Mota"))', stored)
+        self.assertIn('(som-place-name ("The East Road"))', stored)
+        self.assertIn("(som-exit-direction (north))", stored)
+        self.assertIn("(som-exit-direction (east))", stored)
+        self.assertIn("(som-explored-room", stored)
+        self.assertIn("*Player-test-Example", stored)
+        self.assertEqual(len(engine.memory.session.explore.room_ids), 2)
+
+    def test_cautious_explore_walks_toward_a_mobile_that_is_not_known_aggressive(self):
+        client = _QueueClient()
+        client.on_send["look"] = ["The Temple of Mota", "A quiet temple.", "Obvious exits:", "North", "East", "<30hp 100m 100mv>"]
+        client.on_send["scan north"] = ["You peer intently north.", "a goblin, nearby to the north.", "a wolf, not far north.", "<30hp 100m 100mv>"]
+        client.on_send["north"] = ["The North Road", "Dust.", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil"), commands=["look", "scan", "north", "east"], player=_Situation())
+        engine.memory.session.explore.enable()
+
+        self.assertEqual(engine.step(), "look")
+        self.assertEqual(engine.step(), "scan north")
+        self.assertEqual(engine.step(), "north")
+        self.assertEqual(client.sent, ["look", "scan north", "north"])
+
+    def test_cautious_explore_retakes_a_traveled_direction_past_a_known_aggressive_mobile(self):
+        client = _QueueClient()
+        client.on_send["look"] = ["The Temple of Mota", "A quiet temple.", "Obvious exits:", "North", "East", "<30hp 100m 100mv>"]
+        client.on_send["scan north"] = ["You peer intently north.", "a goblin, nearby to the north.", "<30hp 100m 100mv>"]
+        client.on_send["north"] = ["The North Road", "Dust.", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil"), commands=["look", "scan", "north", "east"], player=_Situation())
+        engine.memory.session.explore.enable()
+
+        self.assertEqual(engine.step(), "look")
+        engine.memory.note_aggressive("a goblin")
+        room = engine.memory.room_by_id(engine.memory.session.room.room_id)
+        next(entry for entry in room.exit_records if entry.direction == "north").note_destination("Room-north")
+        self.assertEqual(engine.step(), "scan north")
+        self.assertEqual(engine.step(), "north")
+        self.assertEqual(client.sent, ["look", "scan north", "north"])
+
+    def test_steady_explore_uses_one_scan_for_every_direction(self):
+        client = _QueueClient()
+        client.on_send["look"] = ["The Temple of Mota", "A quiet temple.", "Obvious exits:", "North", "East", "<30hp 100m 100mv>"]
+        client.on_send["scan"] = ["Looking around you see:", "a guard, right here.", "a goblin, nearby to the north.", "<30hp 100m 100mv>"]
+        client.on_send["east"] = ["The East Road", "Dust.", "Obvious exits:", "West", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil"), commands=["look", "scan", "north", "east"], player=_Situation())
+        engine.memory.session.explore.enable("steady")
+
+        self.assertEqual(engine.step(), "look")
+        engine.memory.note_aggressive("a goblin")
+        self.assertEqual(engine.step(), "scan")
+        self.assertEqual(engine.step(), "east")
+        self.assertEqual(client.sent, ["look", "scan", "east"])
+
+    def test_steady_explore_does_not_avoid_a_player_or_someone_in_the_current_room(self):
+        client = _QueueClient()
+        client.on_send["look"] = ["The Temple of Mota", "A quiet temple.", "Obvious exits:", "North", "East", "<30hp 100m 100mv>"]
+        client.on_send["scan"] = ["Looking around you see:", "a wolf, right here.", "Marcus, nearby to the north.", "<30hp 100m 100mv>"]
+        client.on_send["north"] = ["The North Road", "Dust.", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil"), commands=["look", "scan", "north", "east"], player=_Situation())
+        engine.memory.session.explore.enable("steady")
+        engine.memory.note_aggressive("a wolf")
+        marcus = engine.memory.remember_player("Marcus")
+        marcus.aggressive = True
+
+        self.assertEqual(engine.step(), "look")
+        self.assertEqual(engine.step(), "scan")
+        self.assertEqual(engine.step(), "north")
+        self.assertEqual(client.sent, ["look", "scan", "north"])
+
+    def test_steady_explore_retakes_a_traveled_direction_past_a_known_aggressive_mobile(self):
+        client = _QueueClient()
+        client.on_send["look"] = ["The Temple of Mota", "A quiet temple.", "Obvious exits:", "North", "East", "<30hp 100m 100mv>"]
+        client.on_send["scan"] = ["Looking around you see:", "a goblin, nearby to the north.", "<30hp 100m 100mv>"]
+        client.on_send["north"] = ["The North Road", "Dust.", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil"), commands=["look", "scan", "north", "east"], player=_Situation())
+        engine.memory.session.explore.enable("steady")
+
+        self.assertEqual(engine.step(), "look")
+        engine.memory.note_aggressive("a goblin")
+        room = engine.memory.room_by_id(engine.memory.session.room.room_id)
+        next(entry for entry in room.exit_records if entry.direction == "north").note_destination("Room-north")
+        self.assertEqual(engine.step(), "scan")
+        self.assertEqual(engine.step(), "north")
+        self.assertEqual(client.sent, ["look", "scan", "north"])
+
+    def test_bold_explore_walks_without_scanning(self):
+        client = _QueueClient()
+        client.on_send["look"] = ["The Temple of Mota", "A quiet temple.", "Obvious exits:", "North", "East", "<30hp 100m 100mv>"]
+        client.on_send["north"] = ["The North Road", "Dust.", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil"), commands=["look", "scan", "north", "east"], player=_Situation())
+        engine.memory.session.explore.enable("bold")
+
+        self.assertEqual(engine.step(), "look")
+        self.assertEqual(engine.step(), "north")
+        self.assertEqual(client.sent, ["look", "north"])
 
 
 if __name__ == "__main__":

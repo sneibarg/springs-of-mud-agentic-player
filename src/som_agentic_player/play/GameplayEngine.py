@@ -4,12 +4,14 @@ from dataclasses import asdict
 
 from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.net.rest.KmClient import KmError
-from som_agentic_player.play.InferenceCoordinator import InferenceCoordinator
-from som_agentic_player.play.LevelGoal import LevelGoal
-from som_agentic_player.play.LevelQuestion import LevelQuestion, MobileReading, clamp_notch
+from som_agentic_player.knowledge.InferenceCoordinator import InferenceCoordinator
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
+from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading, clamp_notch
 from som_agentic_player.play.KnowledgeGameplay import KnowledgeGameplay
-from som_agentic_player.play.ObservationPipeline import ObservationPipeline
-from som_agentic_player.play.PlayError import PlayError
+from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
+from som_agentic_player.channel.PlayError import PlayError
+from som_agentic_player.evidence.RoomAssertion import room_assertions
+from som_agentic_player.observe.ScanReading import ScanReading
 
 logger = logging.getLogger(__name__)
 
@@ -50,26 +52,7 @@ class GameplayEngine:
 
     def step(self) -> str:
         """Drain, choose at most one command, and observe its reply. A wait returns an empty string."""
-        if not self._authorized():
-            return ""
-        drain_error = None
-        try:
-            self.channel.drain()
-        except PlayError as exc:
-            drain_error = exc
-        for frame in self.channel.drained_frames:
-            lines, complete, prompt = list(frame.lines), frame.complete, frame.prompt
-            pending = self.memory.session.pending_action
-            command = pending.command if pending is not None else ""
-            response = self.memory.session.observation_lines + list(lines)
-            self.observations.feed(lines, command, origin="gameplay", prompt=prompt, complete=complete)
-            if complete and pending is not None:
-                self._note_sent(command, response)
-                self.memory.session.pending_action = None
-                self.memory.checkpoint()
-        if drain_error is not None:
-            raise drain_error
-        if self.memory.session.pending_action is not None or self.memory.session.observation_lines:
+        if not self.observe():
             return ""
         if self.memory.session.progress.score_count > 0:
             self.memory.session.progress.score_steps += 1
@@ -103,10 +86,39 @@ class GameplayEngine:
         if not self._authorized():
             return ""
         self._note_sent(command, lines)
+        if self.memory.session.explore.enabled:
+            self._remember_explored_room()
         self.memory.session.pending_action = None
         self.memory.checkpoint()
         logger.info("Play step sent %s.", command)
         return command
+
+    def observe(self) -> bool:
+        """Fold queued frames without choosing a gameplay action; report a clean boundary."""
+        if not self._authorized():
+            return False
+        drain_error = None
+        try:
+            self.channel.drain()
+        except PlayError as exc:
+            drain_error = exc
+        for frame in self.channel.drained_frames:
+            lines, complete, prompt = list(frame.lines), frame.complete, frame.prompt
+            pending = self.memory.session.pending_action
+            command = pending.command if pending is not None else ""
+            response = self.memory.session.observation_lines + list(lines)
+            self.observations.feed(lines, command, origin="gameplay", prompt=prompt, complete=complete)
+            if complete and pending is not None:
+                self._note_sent(command, response)
+                if self.memory.session.explore.enabled:
+                    self._remember_explored_room()
+                self.memory.session.pending_action = None
+                self.memory.checkpoint()
+        if drain_error is not None:
+            raise drain_error
+        if self.memory.session.pending_action is not None or self.memory.session.observation_lines:
+            return False
+        return True
 
     def _choose(self) -> str:
         hit = self._prompt_hit()
@@ -118,6 +130,8 @@ class GameplayEngine:
             return "look" if not self.memory.session.look_unread and self._known("look") else ""
         if (not self.memory.session.room.current or self.memory.session.room.refresh_required) and not self.memory.session.look_unread and self._known("look"):
             return "look"
+        if self.memory.session.explore.enabled:
+            return self._explore()
         if self.player is not None and self.memory.session.intent.wanted_item_ids and self.memory.session.progress.score_count == 0:
             return "score" if not self.memory.session.score_unread and self._known("score") else ""
         if self.player is not None and (self.memory.session.intent.destination_id or self.memory.session.intent.wanted_item_ids):
@@ -137,6 +151,96 @@ class GameplayEngine:
             if self._proposal is not None:
                 return self._proposal.command
         return self._licensed_command()
+
+    def _explore(self) -> str:
+        """Cautious scans each exit. Steady scans the room once. Bold takes the first exit."""
+        visit = self.memory.session.room
+        explore = self.memory.session.explore
+        if visit.current and not visit.presence_complete and not self.memory.session.look_unread and self._known("look"):
+            return "look"
+        self._remember_explored_room()
+        if not visit.current:
+            return ""
+        if explore.risk == "bold":
+            return self._open_exit()
+        if not self._known("scan"):
+            return ""
+        if explore.scanned_visit_id != visit.visit_id:
+            explore.scanned_visit_id = visit.visit_id
+            explore.around_scanned = False
+            explore.scanned_directions = []
+            explore.occupied_directions = []
+            explore.clear_directions = []
+        if explore.risk == "steady":
+            return "scan" if not explore.around_scanned else self._clear_exit()
+        for direction in visit.untried():
+            if not self._known(direction):
+                continue
+            if direction in explore.clear_directions:
+                return direction
+            if direction not in explore.scanned_directions:
+                return f"scan {direction}"
+        return ""
+
+    def _open_exit(self) -> str:
+        for direction in self.memory.session.room.untried():
+            if self._known(direction):
+                return direction
+        return ""
+
+    def _clear_exit(self) -> str:
+        explore = self.memory.session.explore
+        for direction in self.memory.session.room.untried():
+            if direction in explore.clear_directions and self._known(direction):
+                return direction
+        return ""
+
+    def _avoid_direction(self, direction: str, names: list[str]) -> bool:
+        """Skip an exit only when a scanned mobile is already known to be aggressive and this exit is untraveled."""
+        if self._direction_traveled(direction):
+            return False
+        return any(self._known_aggressive_mobile(name) for name in names)
+
+    def _direction_traveled(self, direction: str) -> bool:
+        visit = self.memory.session.room
+        if direction in visit.tried:
+            return True
+        room = self.memory.room_by_id(visit.room_id) if visit.room_id else None
+        if room is None:
+            return False
+        return any(entry.direction == direction and bool(entry.destination_id) for entry in room.exit_records)
+
+    def _known_aggressive_mobile(self, name: str) -> bool:
+        cleaned = name.strip().lower()
+        return any(being.aggressive is True and being.name.lower() == cleaned for being in self.memory.mobiles())
+
+    def _remember_explored_room(self) -> None:
+        explore = self.memory.session.explore
+        visit = self.memory.session.room
+        if not explore.enabled or not visit.current or not visit.presence_complete or not visit.room_id or visit.room_id in explore.room_ids:
+            return
+        player_name = self._assertion_player()
+        if not player_name:
+            return
+        rooms = []
+        for identifier in [*explore.room_ids, visit.room_id]:
+            room = self.memory.room_by_id(identifier)
+            if room is None:
+                return
+            rooms.append(room)
+        try:
+            expressions = room_assertions(player_name, rooms)
+        except ValueError as exc:
+            logger.warning("Explored room was not stored for KM: %s", exc)
+            return
+        explore.room_ids.append(visit.room_id)
+        explore.assertions = expressions
+
+    def _assertion_player(self) -> str:
+        if self.player is not None and getattr(self.player, "name", ""):
+            return self.player.name
+        identity = self.memory.session.identity
+        return identity.player_name if identity is not None else ""
 
     def travel_to(self, room_id: str) -> None:
         if self.memory.room_by_id(room_id) is None:
@@ -242,6 +346,18 @@ class GameplayEngine:
                 self.memory.session.combat.engage(pending.target_id)
         elif verb == "flee" and (self.memory.session.room.current or any("you flee" in line.lower() for line in lines)) and not _MOVEMENT_REFUSAL.search("\n".join(lines)):
             self.memory.session.combat.leave_fight()
+        elif verb == "scan":
+            direction = argument.strip().lower()
+            visit = self.memory.session.room
+            if direction in _DIRECTIONS:
+                reading = ScanReading.parse(lines)
+                occupied = None if reading is None or reading.direction != direction else self._avoid_direction(direction, reading.names)
+                self.memory.session.explore.note_direction(visit.visit_id, direction, occupied)
+            elif not direction:
+                survey = ScanReading.survey(lines)
+                exits = list(visit.exits)
+                occupied = None if survey is None else [item for item in exits if self._avoid_direction(item, survey.get(item, []))]
+                self.memory.session.explore.note_survey(visit.visit_id, exits, occupied)
         elif verb == "save":
             self.memory.session.progress.saves += 1
         elif verb == "rest":

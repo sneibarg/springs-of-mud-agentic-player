@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.agent.AgentConfig import AgentConfig
 from som_agentic_player.net.AccountSession import AccountSession
 from som_agentic_player.net.rest.ConnectionCatalog import ConnectionCatalog
-from som_agentic_player.play.CommandChannel import CommandChannel
+from som_agentic_player.channel.CommandChannel import CommandChannel
 
 
 ROOT = Path(__file__).resolve().parents[1]

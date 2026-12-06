@@ -6,9 +6,9 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
-from som_agentic_player.play.LevelGoal import LevelGoal
-from som_agentic_player.play.LevelQuestion import LevelQuestion, MobileReading
-from som_agentic_player.play.KmSyntax import request_frame
+from som_agentic_player.knowledge.LevelGoal import LevelGoal
+from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading
+from som_agentic_player.km.KmSyntax import request_frame
 from som_agentic_player.memory.PlayClock import PlayClock
 from som_agentic_player.memory.CombatState import CombatState
 

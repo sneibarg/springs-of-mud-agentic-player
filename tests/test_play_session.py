@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.PlaySession import PlaySession
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.MemoryObservation import parse_score
+from som_agentic_player.observe.MemoryObservation import parse_score
 from som_agentic_player.util.SharedUtil import SharedUtil
 
 

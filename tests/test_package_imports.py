@@ -35,10 +35,18 @@ level = logging.getLogger().level
 threads = threading.enumerate()
 with patch.object(socket, "socket", side_effect=AssertionError("socket opened")), patch.object(threading.Thread, "start", side_effect=AssertionError("thread started")), patch.object(logging, "basicConfig", side_effect=AssertionError("logging configured")):
     import som_agentic_player
-    from som_agentic_player import Agent, AgentConfig, AgentRegistry, AgentRuntime
+    from som_agentic_player import Agent, AgentConfig, AgentRegistry, AgentRuntime, AuthenticatedContext, HostSession
     from som_agentic_player.agent.Agent import Agent as InternalAgent
     assert Agent is InternalAgent
-    runtime = AgentRuntime("example", object())
+    config = AgentConfig.from_mapping({"auth": {"base_url": "http://auth", "login_path": "/login"}})
+    assert config.connections_path is None and config.checkpoint_directory is None
+    runtime = AgentRuntime("example", config, credentials_provider=lambda account: "unused-password")
+    context = AuthenticatedContext.from_json({"id": "account-id", "accountName": "account", "playerCharacterList": []}, auth_base_url="http://auth", jwt_token="unused-token")
+    assert "unused-token" not in repr(context)
+    playing = AuthenticatedContext.from_json({"id": "account-id", "accountName": "account", "playerCharacterList": [{"id": "character-id", "name": "Example"}]}, auth_base_url="http://auth")
+    host = HostSession(playing, "Example", telnet_host="game", telnet_port=6969, send_line=lambda line: (_ for _ in ()).throw(AssertionError("command sent")))
+    embedded = AgentRuntime("example", config, host_session=host)
+    assert embedded.status().command_owner == "manual"
     assert runtime.status().state == "created"
     assert runtime.join(0) is None
     for module in pkgutil.walk_packages(som_agentic_player.__path__, som_agentic_player.__name__ + "."):

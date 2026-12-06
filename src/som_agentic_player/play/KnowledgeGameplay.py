@@ -1,7 +1,7 @@
 import re
 
 from som_agentic_player.play.GameplayProposal import GameplayProposal
-from som_agentic_player.play.KmSyntax import frame
+from som_agentic_player.km.KmSyntax import frame
 
 
 class KnowledgeGameplay:

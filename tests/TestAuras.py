@@ -10,8 +10,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.Conversation import Conversation
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.MemoryObservation import observe_line
-from som_agentic_player.play.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
+from som_agentic_player.observe.MemoryObservation import observe_line
+from som_agentic_player.knowledge.WorldKnowledge import BeingRecord, PlayerRecord, RoomSnapshot, WorldKnowledge
 
 
 

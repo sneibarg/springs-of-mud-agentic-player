@@ -8,9 +8,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.memory.SessionItem import SessionItem
 from som_agentic_player.memory.SessionRoom import SessionRoom
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.KmSyntax import frame
-from som_agentic_player.play.MemoryObservation import apply_room_observation
-from som_agentic_player.play.WorldReader import parse_room
+from som_agentic_player.km.KmSyntax import frame
+from som_agentic_player.observe.MemoryObservation import apply_room_observation
+from som_agentic_player.observe.WorldReader import parse_room
 from tests.test_knowledge_gameplay import _gear_engine
 
 

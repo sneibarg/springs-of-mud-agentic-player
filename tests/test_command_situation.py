@@ -7,8 +7,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
-from som_agentic_player.play.CommandSituation import assertion_forms, assert_learned, available_commands
-from som_agentic_player.play.WorldKnowledge import HelpTopic, WorldKnowledge
+from som_agentic_player.evidence.CommandSituation import assertion_forms, assert_learned, available_commands
+from som_agentic_player.knowledge.WorldKnowledge import HelpTopic, WorldKnowledge
 
 
 class _Player:

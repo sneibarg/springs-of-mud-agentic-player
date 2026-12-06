@@ -5,8 +5,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
-from som_agentic_player.play.CommandCategorizer import CommandCategorizer
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
+from som_agentic_player.bootstrap.CommandCategorizer import CommandCategorizer
 from som_agentic_player.prompt.Prompt import Prompt
 
 

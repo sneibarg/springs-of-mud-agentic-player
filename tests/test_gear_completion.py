@@ -5,9 +5,9 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.GameplayIntent import GameplayIntent
-from som_agentic_player.play.PlayError import PlayError
+from som_agentic_player.channel.PlayError import PlayError
 from tests.test_knowledge_gameplay import _gear_engine, _route_answers
-from som_agentic_player.play.KmSyntax import frame
+from som_agentic_player.km.KmSyntax import frame
 
 
 _COMPLETE = ["(complete)", "((:seq))", "((:seq))", "nil", "(0)", "(*Confirmed)"]

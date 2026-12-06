@@ -18,18 +18,18 @@ from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.rest.KmClient import KmClient, KmError
 from som_agentic_player.net.rest.KmPlayer import KmPlayer
 from som_agentic_player.net.rest.KmSaveResult import KmSaveResult
-from som_agentic_player.play.CheckpointStore import CheckpointStore
-from som_agentic_player.play.EvidenceHandoff import EvidenceHandoff
+from som_agentic_player.session.CheckpointStore import CheckpointStore
+from som_agentic_player.evidence.EvidenceHandoff import EvidenceHandoff
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.KmPersistence import KmPersistence
-from som_agentic_player.play.KmSyntax import frame
-from som_agentic_player.play.ObservationPipeline import ObservationPipeline
-from som_agentic_player.play.PlayError import PlayError, PromptTimeout
-from som_agentic_player.play.RecoveryHandoff import RecoveryHandoff
-from som_agentic_player.play.RuntimeCheckpoint import RuntimeCheckpoint
-from som_agentic_player.play.RuntimePersistence import RuntimePersistence
-from som_agentic_player.play.SessionBinding import SessionBinding
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.session.KmPersistence import KmPersistence
+from som_agentic_player.km.KmSyntax import frame
+from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
+from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
+from som_agentic_player.evidence.RecoveryHandoff import RecoveryHandoff
+from som_agentic_player.session.RuntimeCheckpoint import RuntimeCheckpoint
+from som_agentic_player.session.RuntimePersistence import RuntimePersistence
+from som_agentic_player.session.SessionBinding import SessionBinding
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 from tests.test_evidence_handoff import _bound, _commands
 from tests.test_gameplay_engine import _Clock, _QueueClient, _channel, _LOOK, _SCORE
 from tests.test_km_client import _Response
@@ -228,7 +228,7 @@ class TestRuntimeCheckpoint(unittest.TestCase):
             destination = store.save(agent, memory)
             before = destination.read_bytes()
             _commands(memory, ["look"])
-            with patch("som_agentic_player.play.CheckpointStore.os.replace", side_effect=PermissionError()), self.assertRaises(PermissionError):
+            with patch("som_agentic_player.session.CheckpointStore.os.replace", side_effect=PermissionError()), self.assertRaises(PermissionError):
                 store.save(agent, memory)
             self.assertEqual(destination.read_bytes(), before)
             self.assertEqual(list(Path(directory).glob(".checkpoint-*.tmp")), [])
@@ -478,7 +478,7 @@ class TestRuntimeCheckpointStartup(unittest.TestCase):
 
     def test_checkpoint_failure_during_shutdown_still_closes_resources(self):
         memory, account, agent, player, binding = _saving()
-        with tempfile.TemporaryDirectory() as directory, patch("som_agentic_player.play.CheckpointStore.os.replace", side_effect=PermissionError()):
+        with tempfile.TemporaryDirectory() as directory, patch("som_agentic_player.session.CheckpointStore.os.replace", side_effect=PermissionError()):
             code, begin, server, control = self._run(directory, memory, account, agent, player, lambda *args, **kwargs: None)
             self.assertEqual(code, 1)
             server.assert_not_called()

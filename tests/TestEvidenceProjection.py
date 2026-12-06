@@ -8,9 +8,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.memory.EvidenceJournal import EvidenceJournal
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.EvidenceHandoff import EvidenceHandoff
-from som_agentic_player.play.HandoffPolicy import HandoffPolicy
-from som_agentic_player.play.KmEvidenceAdapter import KmEvidenceAdapter
+from som_agentic_player.evidence.EvidenceHandoff import EvidenceHandoff
+from som_agentic_player.evidence.HandoffPolicy import HandoffPolicy
+from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
 from tests.test_evidence_handoff import _Player, _commands
 from tests.test_gameplay_engine import _Clock
 

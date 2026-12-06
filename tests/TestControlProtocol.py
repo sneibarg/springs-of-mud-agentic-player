@@ -57,7 +57,13 @@ class TestControlProtocol(unittest.TestCase):
         self.assertEqual(accepted_command("output file"), "output file")
         self.assertEqual(accepted_command("output FILE off"), "output file off")
         self.assertEqual(accepted_command("output file session log.txt"), "output file session log.txt")
-        for line in ("", "   ", "dance", "idle now", "connect", "logon", "list extra", "bootstrap extra", "output sideways", "output on extra"):
+        self.assertEqual(accepted_command("explore"), "explore")
+        self.assertEqual(accepted_command("Explore ON"), "explore on")
+        self.assertEqual(accepted_command("explore OFF"), "explore off")
+        self.assertEqual(accepted_command("explore cautious"), "explore cautious")
+        self.assertEqual(accepted_command("explore BOLD"), "explore bold")
+        self.assertEqual(accepted_command("explore steady"), "explore steady")
+        for line in ("", "   ", "dance", "idle now", "connect", "logon", "list extra", "bootstrap extra", "output sideways", "output on extra", "explore wild", "explore on now"):
             self.assertIsNone(accepted_command(line), line)
 
     def test_handle_rejects_unknown_shapes_before_dispatch(self):

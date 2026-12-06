@@ -1,11 +1,28 @@
 import unittest
 from unittest.mock import Mock
 
-from som_agentic_player.play.PlayError import PlayError
+from som_agentic_player.channel.PlayError import PlayError
 from som_agentic_player.runtime.RuntimeSession import RuntimeSession
 
 
 class TestRuntimeSessionCleanup(unittest.TestCase):
+    def test_disabling_local_checkpoints_does_not_disable_km_export(self):
+        from tests.test_runtime_persistence import _saving
+        from tests.test_evidence_handoff import _channel
+        from som_agentic_player.play.GameplayEngine import GameplayEngine
+        from som_agentic_player.evidence.EvidenceHandoff import EvidenceHandoff
+        from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
+
+        memory, account, agent, player, binding = _saving()
+        session = RuntimeSession(agent.name, object(), Mock())
+        session.memory = memory
+        session.engine = GameplayEngine(_channel(account.session.client), memory, WorldKnowledge(), None, player=binding, handoff=EvidenceHandoff(memory, binding, validate=binding.guard))
+        self.assertIsNone(session.persistence)
+        session._attach()
+        session.maintain("idle")
+        self.assertEqual(memory.session.km_save.status, "saved")
+        player.save.assert_called_once()
+
     def test_every_cleanup_runs_even_after_multiple_failures(self):
         session = RuntimeSession("Example", object(), Mock())
         session._opened = True

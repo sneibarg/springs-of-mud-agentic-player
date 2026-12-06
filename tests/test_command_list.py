@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.memory.CommandList import CommandList
 from som_agentic_player.memory.KnownCommand import KnownCommand
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.WorldKnowledge import HelpTopic, WorldKnowledge
+from som_agentic_player.knowledge.WorldKnowledge import HelpTopic, WorldKnowledge
 
 
 class TestCommandList(unittest.TestCase):

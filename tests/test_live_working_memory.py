@@ -13,10 +13,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.agent.AgentCollection import AgentCollection
 from som_agentic_player.agent.AgentConfig import AgentConfig
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
-from som_agentic_player.play.MemoryObservation import apply_room_observation
+from som_agentic_player.observe.MemoryObservation import apply_room_observation
 from som_agentic_player.net.rest.AgentClient import AgentClient
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
-from som_agentic_player.play.WorldReader import parse_room, parse_who
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
+from som_agentic_player.observe.WorldReader import parse_room, parse_who
 from tests.live_session import QUIT_PHRASE, LivePlay, require_live_play
 
 

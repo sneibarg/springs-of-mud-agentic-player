@@ -16,14 +16,14 @@ from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from som_agentic_player.net.rest.KmClient import KmError
 from som_agentic_player.net.rest.OllamaClient import OllamaError
-from som_agentic_player.play.BootstrapCompletion import BootstrapCompletion
-from som_agentic_player.play.Bootstrapper import Bootstrapper
+from som_agentic_player.bootstrap.BootstrapCompletion import BootstrapCompletion
+from som_agentic_player.bootstrap.Bootstrapper import Bootstrapper
 from som_agentic_player.play.CommandAvailability import restore_commands
-from som_agentic_player.play.CommandChannel import CommandChannel
+from som_agentic_player.channel.CommandChannel import CommandChannel
 from som_agentic_player.play.GameplayEngine import GameplayEngine
-from som_agentic_player.play.ObservationPipeline import ObservationPipeline
-from som_agentic_player.play.PlayError import PromptTimeout
-from som_agentic_player.play.WorldKnowledge import WorldKnowledge
+from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
+from som_agentic_player.channel.PlayError import PromptTimeout
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 from som_agentic_player.prompt.Prompt import Prompt
 from tests.test_bootstrapper import _Clock, _Model, _ScriptedClient
 

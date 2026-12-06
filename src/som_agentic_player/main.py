@@ -41,7 +41,7 @@ def run_agent(agent_name: str, config: AgentConfig) -> int:
     try:
         while True:
             _render_events(runtime)
-            if server is None and runtime.status().state == "running":
+            if server is None and getattr(config, "control_enabled", True) and runtime.status().state == "running":
                 server = ControlServer(RuntimeControl(runtime), host=config.control_host, port=config.control_port)
                 server.start()
             result = runtime.join(0.1)

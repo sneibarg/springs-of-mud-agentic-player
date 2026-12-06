@@ -1,12 +1,23 @@
 # Testing
 
+Jenkins runs the deterministic unit suite through `sh ./deploy.sh` using `python -m ci.run_tests`. This discovers both `Test*.py` and `test_*.py`, excludes live game/service tests and the opt-in KM integration test, and writes JUnit XML under `build/ci/test-results`. Localhost control tests remain included. See [Publishing](Publishing.md) for Jenkins configuration and installed-wheel checks.
+
 Use `unittest`. Tests add `src` to `sys.path` and import runtime modules through `som_agentic_player`. `tests.test_package_imports` checks every runtime module against conflicting host package names, verifies imports leave process state unchanged, and exercises both namespaced and compatibility launchers from another working directory. `tests.TestControlServer` binds `127.0.0.1` on an ephemeral port. `tests.test_live_logon` connects profile `SpringsOfMUD` and logs on its lowest-level character when that profile's auth service and telnet port are accepting connections. It skips when they are not. `tests.test_live_working_memory` uses that same logon. `test_live_working_memory_mobiles` records a mobile from the live room and a `ConsiderOpponent`. `test_live_working_memory_players` records another player from `who` and `look`, including that player's auras, room, and `ConsiderOpponent`, and reads agent character names with `GET /api/v1/agents`. `test_live_working_memory_rooms` records two rooms after one move. Each test quits before it returns, and each skips when auth or telnet is closed. `test_live_working_memory_players` also skips when som-server-modulith is closed. `tests.test_live_command_bootstrap` uses that same logon. It sends bare `help` and asks the `categories` prompt, then sends `commands` and asks the `commands` prompt, then sends `help` for each command in that list and for any help-index command the list omitted. Each page goes to the help prompt. A command the index did not categorize asks that prompt for a category as well. It writes `tests/output/test_live_command_bootstrap.json` with every Ollama prompt and raw response, then quits. `test_live_help_categories` sends only bare `help`, asks the `categories` prompt, writes `tests/output/test_live_help_categories.json` with that prompt and raw response, and quits. It does not send `commands` or read individual help pages. Both load prompts with `GET /api/v1/agent-prompts`. Both skip when auth, telnet, Ollama, or som-server-modulith is closed. The other tests do not open a telnet session or call a live auth, agent, prompt, memory, knowledge, or model service.
 
 `tests.TestAgentRuntime`, `tests.TestRuntimeSessionCleanup`, and `tests.TestRuntimeCli` exercise asynchronous readiness, serialized operations, reconnect invalidation, queue bounds/cancellation, event isolation, detached/final reviews, partial-startup cleanup, shutdown failures, and the standalone listener/console adapter without live services.
 
+`tests.TestAgentConfig`, `tests.TestRuntimeConfiguration`, and `tests.TestAuthenticatedContext` cover shared validation, legacy YAML defaults, explicit path bases, disabled local storage, file-free startup, injected credentials/authentication, service identity checks, and unchanged login/telnet contracts.
+
+`tests.TestHostSession` and `tests.TestHostRuntime` cover the unchanged human-player transcript and an independent agent observation queue, exclusive leases, manual/agent handoffs, real bootstrap through a host adapter, stale binding invalidation, prompt framing, disconnect, uncertain sends, timeout recovery, and explicit borrowed/owned closing policies without live sockets or companion changes.
+
+`tests.TestRuntimeOperations` covers immutable structured results, correlated acceptance/start/completion/failure/cancellation events, typed preconditions, sanitized fatal errors, persistence snapshots, and CLI compatibility.
+
 Run focused tests for the area you changed:
 
 ```powershell
+python -m unittest tests.TestRuntimeOperations
+python -m unittest tests.TestHostSession tests.TestHostRuntime
+python -m unittest tests.TestAgentConfig tests.TestRuntimeConfiguration tests.TestAuthenticatedContext
 python -m unittest tests.TestAgentRuntime tests.TestRuntimeSessionCleanup tests.TestRuntimeCli tests.test_package_imports
 python -m unittest tests.test_agent_collection
 python -m unittest tests.test_agent_client
@@ -33,6 +44,7 @@ python -m unittest tests.test_km_client
 python -m unittest tests.TestKmPlayer
 python -m unittest tests.test_level_question
 python -m unittest tests.test_gameplay_engine
+python -m unittest tests.test_explore
 python -m unittest tests.test_play_session
 python -m unittest tests.test_session_evidence
 python -m unittest tests.test_km_evidence_adapter
@@ -57,7 +69,7 @@ python -m unittest discover -s tests
 
 When changing collection documents, auth parsing, the logon line, or first-login parsing, extend these tests with a fixture or the real `resources/collections/SOMDB.Agents.json` snapshot. Parser tests feed server-shaped text and do not open a socket.
 
-`tests.test_play_session` covers live review serialization, clear/isolation, and score parsing/state updates. `tests.test_gameplay_engine` covers engine recreation with the same memory, preservation of consider/travel/combat/prompt state, unusable-reply suppression, and interrupted exchanges that remain pending without being resent. These tests use fake channels and do not call live services.
+`tests.test_play_session` covers live review serialization, clear/isolation, and score parsing/state updates. `tests.test_gameplay_engine` covers engine recreation with the same memory, preservation of consider/travel/combat/prompt state, unusable-reply suppression, and interrupted exchanges that remain pending without being resent. `tests.test_explore` covers the disabled explore switch, cautious directional scans, the steady room scan, bold movement without scan, KM assertion text for a newly visited room, and skipping an untraveled exit only when a scanned mobile is already known to be aggressive. These tests use fake channels and do not call live services.
 
 `tests.test_observation_identity` covers complete/partial replacement, duplicate room/being/item identities, absent and returning mobs, encounter-bound freshness, nullable flags, duplicate identities, prompt framing, refused/uncertain/confirmed movement, forward-only edges, failed fleeing, player classification, and stale model enrichment. It uses fake channels and source-shaped room text, without live game or KM calls.
 

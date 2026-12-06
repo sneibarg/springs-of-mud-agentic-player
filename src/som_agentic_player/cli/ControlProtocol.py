@@ -28,6 +28,12 @@ def accepted_command(line: str) -> Optional[str]:
     args = parts[1:]
     if verb in {"idle", "play", "list", "bootstrap"}:
         return verb if not args else None
+    if verb == "explore":
+        if not args:
+            return "explore"
+        if len(args) == 1 and args[0].lower() in {"on", "off", "cautious", "steady", "bold"}:
+            return "explore " + args[0].lower()
+        return None
     if verb == "connect":
         return "connect " + " ".join(args) if args else None
     if verb == "logon":
