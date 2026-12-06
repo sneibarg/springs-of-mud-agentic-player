@@ -27,6 +27,8 @@ def parse_command_names(lines: list[str]) -> list[str]:
         if is_prompt(line):
             continue
         tokens = line.split()
+        if tokens and all(token.isupper() for token in tokens):
+            continue
         cells = [line[index:index + _COMMAND_WIDTH] for index in range(0, len(line), _COMMAND_WIDTH)]
         fixed_columns = bool(cells) and all(cell.strip() and not re.search(r"\s", cell.strip()) and cell == f"{cell.strip():<{_COMMAND_WIDTH}}"[:len(cell)] for cell in cells)
         if fixed_columns:

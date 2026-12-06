@@ -50,12 +50,26 @@ class CommandChannel:
         self.last_prompt = ""
         self.drained_frames: list[PromptFrame] = []
 
-    def exchange(self, command: str, timeout_s: Optional[float] = None) -> list[str]:
+    def exchange(self, command: str, timeout_s: Optional[float] = None, *, response_ready=None, on_unsolicited=None) -> list[str]:
+        if response_ready is None:
+            self.client.send_line(command)
+            lines = self.read_until_prompt(timeout_s)
+            if not self.saw_prompt:
+                raise PromptTimeout(f"No playing prompt after {command}.", lines)
+            return lines
+        wait_s = self.timeout_s if timeout_s is None else timeout_s
+        deadline = self._clock() + wait_s
         self.client.send_line(command)
-        lines = self.read_until_prompt(timeout_s)
-        if not self.saw_prompt:
-            raise PromptTimeout(f"No playing prompt after {command}.", lines)
-        return lines
+        while True:
+            lines = self.read_until_prompt(timeout_s, deadline=deadline)
+            if not self.saw_prompt:
+                raise PromptTimeout(f"No playing prompt with the expected reply after {command}.", lines)
+            if response_ready(lines):
+                return lines
+            if on_unsolicited is not None:
+                on_unsolicited(PromptFrame(tuple(lines), True, self.last_prompt))
+            if self._clock() >= deadline:
+                raise PromptTimeout(f"No expected reply after {command}.")
 
     def drain(self) -> list[str]:
         """Return lines already queued. A playing prompt is kept on `last_prompt` and left out of the list."""
@@ -83,12 +97,12 @@ class CommandChannel:
             lines.append(line)
             frame.append(line)
 
-    def read_until_prompt(self, timeout_s: Optional[float] = None) -> list[str]:
+    def read_until_prompt(self, timeout_s: Optional[float] = None, *, deadline: float | None = None) -> list[str]:
         wait_s = self.timeout_s if timeout_s is None else timeout_s
         lines: list[str] = []
-        deadline = self._clock() + wait_s
+        idle_deadline = self._clock() + wait_s
         self.saw_prompt = False
-        while self._clock() < deadline:
+        while self._clock() < idle_deadline and (deadline is None or self._clock() < deadline):
             line = self.client.poll_line()
             if line is None:
                 if not getattr(self.client, "connected", True):
@@ -101,13 +115,13 @@ class CommandChannel:
                 break
             try:
                 if self._answer_gate(line):
-                    deadline = self._clock() + wait_s
+                    idle_deadline = self._clock() + wait_s
                     continue
             except PlayError as exc:
                 exc.lines = lines + exc.lines
                 raise
             lines.append(line)
-            deadline = self._clock() + wait_s
+            idle_deadline = self._clock() + wait_s
         return lines
 
     def _answer_gate(self, line: str) -> bool:

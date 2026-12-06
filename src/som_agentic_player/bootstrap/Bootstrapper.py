@@ -15,6 +15,7 @@ from som_agentic_player.observe.HelpReader import parse_command_names, parse_hel
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.bootstrap.BootstrapCompletion import BootstrapCompletion
 from som_agentic_player.bootstrap.BootstrapLogging import enable_console_logging
+from som_agentic_player.bootstrap.BootstrapExchange import BootstrapExchange
 from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
 from som_agentic_player.knowledge.WorldKnowledge import HelpArticle, WorldKnowledge
 from som_agentic_player.prompt.Prompt import Prompt
@@ -114,18 +115,10 @@ class Bootstrapper:
             self.on_progress()
 
     def _exchange(self, command: str) -> list[str]:
-        try:
-            logger.info("Bootstrap sending %r.", command)
-            if self._bound and self.validate is not None:
-                self.validate()
-            lines = self.channel.exchange(command)
-            logger.info("Bootstrap reply to %r: lines=%d prompt=%r preview=%r.", command, len(lines), getattr(self.channel, "last_prompt", ""), [line[:200] for line in lines[:3]])
-            if self._bound and self.validate is not None:
-                self.validate()
-            return lines
-        except PlayError as exc:
-            self.observations.receive(exc.lines, command, origin="bootstrap", complete=False)
-            raise
+        logger.info("Bootstrap requesting %r.", command)
+        lines = BootstrapExchange(self.channel, self.observations, validate=self.validate if self._bound else None).exchange(command)
+        logger.info("Bootstrap reply to %r: lines=%d prompt=%r preview=%r.", command, len(lines), getattr(self.channel, "last_prompt", ""), [line[:200] for line in lines[:3]])
+        return lines
 
     def _receive(self, lines: list[str], command: str, *, complete: bool = True):
         record = self.observations.receive(lines, command, origin="bootstrap", prompt=getattr(self.channel, "last_prompt", ""), allow_partial_room=True, complete=complete)

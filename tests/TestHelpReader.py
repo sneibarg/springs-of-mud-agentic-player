@@ -26,7 +26,7 @@ class TestHelpReader(unittest.TestCase):
         self.assertEqual(parse_command_names(["".join(f"{name:<12}" for name in names)]), names)
 
     def test_fixed_columns_do_not_grant_availability_from_help_prose(self):
-        self.assertEqual(parse_command_names(["Look around the room.", "north south east west up down       follow group gtell split"]), [])
+        self.assertEqual(parse_command_names(["Look around the room.", "MOVEMENT                            GROUP", "north south east west up down       follow group gtell split", "COMBAT", "OTHER"]), [])
 
     def test_missing_help_is_empty(self):
         topic = parse_help("xyzzy", ["No help on that word."])

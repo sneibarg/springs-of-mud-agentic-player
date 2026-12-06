@@ -96,6 +96,33 @@ class TestCommandChannel(unittest.TestCase):
             channel.exchange("look")
         self.assertFalse(channel.saw_prompt)
 
+    def test_reply_matching_waits_without_resending_the_command(self):
+        client = _QueueClient()
+        client.on_send["commands"] = ["The healer utters a spell.", "<10hp 10m 10mv>", "look          help", "<10hp 10m 10mv>"]
+        channel = self._channel(client)
+        frames = []
+        lines = channel.exchange("commands", response_ready=lambda reply: reply == ["look          help"], on_unsolicited=frames.append)
+        self.assertEqual(client.sent, ["commands"])
+        self.assertEqual(lines, ["look          help"])
+        self.assertEqual([frame.lines for frame in frames], [("The healer utters a spell.",)])
+
+    def test_unsolicited_prompts_cannot_extend_the_matching_deadline(self):
+        client = _QueueClient()
+        clock = _Clock()
+        channel = CommandChannel(client, timeout_s=0.5, clock=clock, sleep=clock.sleep)
+        client.on_send["commands"] = ["The healer utters a spell.", "<10hp 10m 10mv>"] * 100
+        original_poll = client.poll_line
+
+        def poll_line():
+            clock.now += 0.1
+            return original_poll()
+
+        client.poll_line = poll_line
+        with self.assertRaises(PromptTimeout):
+            channel.exchange("commands", response_ready=lambda reply: False, on_unsolicited=lambda frame: None)
+        self.assertEqual(client.sent, ["commands"])
+        self.assertLess(clock.now, 0.7)
+
 
 if __name__ == "__main__":
     unittest.main()

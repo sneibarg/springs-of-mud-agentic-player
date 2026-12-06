@@ -3,6 +3,7 @@ from som_agentic_player.channel.CommandChannel import CommandChannel
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
 from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
+from som_agentic_player.bootstrap.BootstrapExchange import BootstrapExchange
 
 
 def restore_commands(channel: CommandChannel, memory: WorkingMemory, knowledge: WorldKnowledge, *, on_prompt=None, validate=None) -> None:
@@ -21,15 +22,7 @@ def restore_commands(channel: CommandChannel, memory: WorkingMemory, knowledge: 
         raise PromptTimeout("No playing prompt before command availability verification.")
     if on_prompt is not None:
         on_prompt()
-    try:
-        if validate is not None:
-            validate()
-        lines = channel.exchange("commands")
-        if validate is not None:
-            validate()
-    except PlayError as exc:
-        observations.receive(exc.lines, "commands", origin="restore", complete=False)
-        raise
+    lines = BootstrapExchange(channel, observations, validate=validate, origin="restore").exchange("commands")
     record = observations.receive(lines, "commands", origin="restore", prompt=channel.last_prompt)
     names = record.payload["available"]
     for name in names:
