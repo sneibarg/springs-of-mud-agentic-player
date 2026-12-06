@@ -51,6 +51,44 @@ class TestKmPlayer(unittest.TestCase):
         self.assertTrue(calls[-1][0].endswith("/km/players/Player-sneibarg-Janky/query"))
         self.assertFalse(any("baseline" in url for url, expression in calls))
 
+    def test_first_start_specializes_generic_thing_and_restart_preserves_facts(self):
+        for placeholder in ("nil", "()", " NIL ", "(Thing)", "( Thing )", "(\nThing\n)"):
+            with self.subTest(placeholder=placeholder):
+                client = Mock(spec=KmClient)
+                confirmed = KmAnswer(True, "(Som-Agentic-Player Situation Thing)")
+                client.query.side_effect = [KmAnswer(True, placeholder), confirmed, confirmed]
+                client.assert_expression.return_value = KmAnswer(True, "(*Player-account-character)")
+                client.assert_player.return_value = KmAnswer(True, "(5)")
+                client.query_player.return_value = KmAnswer(True, "(5)")
+                first = KmPlayer(client, "account", "character")
+                first.ensure()
+                first.assert_expression("(*Goal has (som-target-level (5)))")
+                second = KmPlayer(client, "account", "character")
+                second.ensure()
+                self.assertEqual(second.query("(the som-target-level of *Goal)").answer, "(5)")
+                client.assert_expression.assert_called_once_with("(in-situation *Global (*Player-account-character has (instance-of (Som-Agentic-Player))))")
+                client.assert_player.assert_called_once_with("Player-account-character", "(*Goal has (som-target-level (5)))")
+                self.assertEqual(client.query.call_count, 3)
+
+    def test_runtime_idle_start_initializes_generic_thing_before_becoming_ready(self):
+        config = AgentConfig.from_mapping({"auth": {"base_url": "http://auth", "login_path": "/login"}, "bootstrap": {"initial": False}})
+        agent = Agent("1", "ExampleAgent", "account", "character")
+        client = Mock(spec=KmClient)
+        client.query.side_effect = [KmAnswer(True, "(Thing)"), KmAnswer(True, "(Som-Agentic-Player Situation)")]
+        client.assert_expression.return_value = KmAnswer(True, "(*Player-account-character)")
+        with patch("som_agentic_player.runtime.RuntimeSession.load_registry") as registry, patch("som_agentic_player.runtime.RuntimeSession._km_client", return_value=client):
+            registry.return_value.require.return_value = agent
+            runtime = AgentRuntime(agent.name, config)
+            try:
+                runtime.start().result(timeout=2)
+                self.assertEqual((runtime.status().state, runtime.status().mode, runtime.status().logged_on), ("running", "idle", False))
+                client.assert_expression.assert_called_once()
+            finally:
+                runtime.request_stop()
+                result = runtime.join(2)
+            self.assertIsNotNone(result)
+            self.assertEqual(result.exit_code, 0)
+
     def test_identity_is_stable_safe_and_unambiguous(self):
         client = Mock(spec=KmClient)
         self.assertEqual(KmPlayer(client, "sneibarg", "Janky").name, "Player-sneibarg-Janky")
@@ -64,7 +102,7 @@ class TestKmPlayer(unittest.TestCase):
             KmPlayer(client, "", "Janky")
 
     def test_failed_or_wrong_type_query_never_creates(self):
-        for answer in [KmAnswer(False, "nil", errors=("reasoning failed",)), KmAnswer(True, "(Some-Other-Class)")]:
+        for answer in [KmAnswer(False, "nil", errors=("reasoning failed",)), KmAnswer(False, "(Thing)", errors=("reasoning failed",)), KmAnswer(True, "(Thing)", errors=("reasoning warning",)), KmAnswer(True, "(Some-Other-Class)"), KmAnswer(True, "(Thing Some-Other-Class)"), KmAnswer(True, "(Some-Other-Class Thing)"), KmAnswer(True, "((Thing))")]:
             client = Mock(spec=KmClient)
             client.query.return_value = answer
             with self.subTest(answer=answer), self.assertRaises(KmError):
@@ -72,19 +110,25 @@ class TestKmPlayer(unittest.TestCase):
             client.assert_expression.assert_not_called()
 
     def test_unconfirmed_creation_stops_startup(self):
-        client = Mock(spec=KmClient)
-        client.query.return_value = KmAnswer(True, "nil")
-        client.assert_expression.return_value = KmAnswer(True, "(*Player-a-b)")
-        with self.assertRaisesRegex(KmError, "not confirmed"):
-            KmPlayer(client, "a", "b").ensure()
+        for placeholder in ("nil", "(Thing)"):
+            with self.subTest(placeholder=placeholder):
+                client = Mock(spec=KmClient)
+                client.query.return_value = KmAnswer(True, placeholder)
+                client.assert_expression.return_value = KmAnswer(True, "(*Player-a-b)")
+                with self.assertRaisesRegex(KmError, "not confirmed"):
+                    KmPlayer(client, "a", "b").ensure()
+                client.assert_expression.assert_called_once()
+                self.assertEqual(client.query.call_count, 2)
 
     def test_failed_assertion_is_not_treated_as_created(self):
-        client = Mock(spec=KmClient)
-        client.query.return_value = KmAnswer(True, "nil")
-        client.assert_expression.return_value = KmAnswer(False, "nil", errors=("failed",))
-        with self.assertRaisesRegex(KmError, "failed"):
-            KmPlayer(client, "a", "b").ensure()
-        self.assertEqual(client.query.call_count, 1)
+        for placeholder in ("nil", "(Thing)"):
+            with self.subTest(placeholder=placeholder):
+                client = Mock(spec=KmClient)
+                client.query.return_value = KmAnswer(True, placeholder)
+                client.assert_expression.return_value = KmAnswer(False, "nil", errors=("failed",))
+                with self.assertRaisesRegex(KmError, "failed"):
+                    KmPlayer(client, "a", "b").ensure()
+                self.assertEqual(client.query.call_count, 1)
 
     def test_runtime_checks_even_when_idle_and_bootstrap_disabled(self):
         config = AgentConfig.load(os.path.join(os.path.dirname(__file__), "..", "resources", "agent.yml"))

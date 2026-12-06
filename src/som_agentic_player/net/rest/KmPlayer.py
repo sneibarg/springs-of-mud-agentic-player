@@ -21,7 +21,9 @@ class KmPlayer:
         if _is_player(answer):
             logger.info("Reusing KM player situation %s.", self.name)
             return
-        if answer.answer.strip().lower() not in ("nil", "()"):
+        # KM can materialize a generic Thing placeholder on the first reference.
+        uninitialized = answer.answer.strip().lower() in ("nil", "()") or re.fullmatch(r"\(\s*Thing\s*\)", answer.answer.strip()) is not None
+        if not uninitialized:
             raise KmError(f"KM instance {self.name} exists but is not a Som-Agentic-Player")
         _checked(self.client.assert_expression(f"(in-situation *Global (*{self.name} has (instance-of (Som-Agentic-Player))))"))
         if not _is_player(_checked(self.client.query(expression))):
