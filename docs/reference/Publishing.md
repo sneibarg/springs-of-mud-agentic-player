@@ -14,7 +14,11 @@ An administrator must create or confirm these repositories on the existing serve
 
 These are proposed names, not confirmation that the repositories already exist. Anonymous Nexus repository discovery returned no visible repositories. The upload URL is configurable if the administrator chooses a different hosted name.
 
-Create a Jenkins **Username with password** credential (suggested ID: `nexus-pypi`). Use a Nexus service account with read, browse, add and edit privileges for `pypi-hosted` and no administrative permissions. An existing suitable Jenkins credential can also be selected. Maven credentials from the knowledge-machine build are not automatically available to Twine.
+The publisher reads Nexus credentials primarily from the Jenkins agent account's Maven `~/.m2/settings.xml`. It selects the `nexus-releases` server entry by default, matching the knowledge-machine release deployment. Usable Maven credentials take precedence over any `TWINE_*` bindings. That account also needs read, browse, add and edit privileges for `pypi-hosted`; Maven repository permissions alone do not grant PyPI upload access.
+
+Use `MAVEN_SETTINGS_PATH` if Maven uses a custom settings file (for example one supplied with `mvn -s`). Use `MAVEN_SERVER_ID` if the credential entry has another ID, such as `nexus-snapshots`. The server ID selects credentials only; uploads still use `TWINE_REPOSITORY_URL`.
+
+Both namespaced and plain Maven settings XML are supported, including XML escapes and `${env.NAME}` credential references. Maven-encrypted `{...}` credentials cannot be decrypted by this Python script; use explicit Jenkins Twine bindings in that case. Maven JVM properties and settings-security.xml decryption are not evaluated.
 
 Consumers need read access to the group and member repositories, either through Nexus anonymous access or their own read-only credentials. Keep credentials in Jenkins or the consumer's credential manager, outside source control.
 
@@ -26,7 +30,9 @@ Keep the existing Jenkins job's **Git SCM checkout** and add one **Execute shell
 sh ./deploy.sh
 ```
 
-Under **Build Environment → Use secret text(s) or file(s)**, add a **Username and password (separated)** binding, select the Nexus credential, and set username variable **`TWINE_USERNAME`** and password variable **`TWINE_PASSWORD`**. This requires the Jenkins Credentials Binding plugin. Credentials are environment variables, never command-line arguments. Use a trusted repository job; do not bind publishing credentials in jobs that execute untrusted pull-request code.
+With the existing Maven settings available to the Jenkins agent account, no new credential binding is required. The script checks credentials before installing dependencies or running tests on publishing builds, and then passes them to Twine through its subprocess environment without printing them or putting them in command-line arguments.
+
+As a fallback when Maven settings cannot provide usable credentials, under **Build Environment → Use secret text(s) or file(s)**, add a **Username and password (separated)** binding, select a Nexus username/password credential, and set username variable **`TWINE_USERNAME`** and password variable **`TWINE_PASSWORD`**. This requires the Jenkins Credentials Binding plugin. The fallback applies when settings are unavailable, invalid, lack the selected entry, or contain unsupported encrypted or unresolved credentials. Both variables must be set; credentials from different sources are never mixed. Partial Twine bindings do not affect valid Maven credentials. Use a trusted repository job; do not expose publishing credentials to untrusted pull-request code.
 
 Configure these optional non-secret environment variables through your Jenkins job configuration:
 
@@ -34,6 +40,8 @@ Configure these optional non-secret environment variables through your Jenkins j
 | --- | --- | --- |
 | `PYTHON_COMMAND` | `python3` | Python executable name or absolute path, without arguments |
 | `TWINE_REPOSITORY_URL` | `http://dragon:8089/repository/pypi-hosted/` | Hosted PyPI upload endpoint |
+| `MAVEN_SETTINGS_PATH` | `~/.m2/settings.xml` for the agent account | Existing Maven credential file |
+| `MAVEN_SERVER_ID` | `nexus-releases` | Server entry containing Nexus credentials |
 | `PUBLISH` | `true` | Set to `false` to validate without uploading |
 
 Jenkins supplies `BUILD_NUMBER` and `GIT_BRANCH`. The script also accepts `BRANCH_NAME`, `TAG_NAME` and `CHANGE_ID` for compatible job types. It detects an exact Git tag at HEAD when `TAG_NAME` is absent, so a freestyle job can build a release by checking out the release tag. Ensure the Git checkout fetches tags. Untagged main builds publish development versions; other branches and pull requests validate without publication.
@@ -75,6 +83,6 @@ python -m ci.build_package --build-number 1
 python -m ci.verify_package
 ```
 
-`ci.run_tests --no-sockets` is available only for restricted local environments that prohibit loopback sockets. Jenkins runs the full unit suite. To validate release packaging without publishing, use `python -m ci.build_package --tag v0.1.0` instead of the development build command. Outputs go to `build/ci/artifacts`. Uploads require `TWINE_USERNAME`, `TWINE_PASSWORD` and `TWINE_REPOSITORY_URL`, then `python -m ci.publish_package`; keep these values out of shell history and source control. The Jenkins job supplies credentials through its environment binding.
+`ci.run_tests --no-sockets` is available only for restricted local environments that prohibit loopback sockets. Jenkins runs the full unit suite. To validate release packaging without publishing, use `python -m ci.build_package --tag v0.1.0` instead of the development build command. Outputs go to `build/ci/artifacts`. For manual uploads, set `TWINE_REPOSITORY_URL` and run `python -m ci.publish_package`; credentials come from Maven settings or explicit Twine environment variables. Add `--check-credentials` to validate credential availability without uploading. Keep credentials out of shell history and source control.
 
 See Sonatype's [Twine and pip configuration](https://help.sonatype.com/en/configure-pypi-with-nexus.html) for server-specific setup.

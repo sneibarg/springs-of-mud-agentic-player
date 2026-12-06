@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -6,10 +7,88 @@ from unittest.mock import patch
 
 from ci.artifacts import digest, read_artifacts
 from ci.build_package import package_version, stage_source, versioned_project
-from ci.publish_package import publication_files, repository_url
+from ci.publish_package import main as publish_main, publication_credentials, publication_files, repository_url
 
 
 class TestCiPackaging(unittest.TestCase):
+    def test_maven_credentials_support_namespaces_and_xml_escaping(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
+            settings = Path(directory) / "settings.xml"
+            for namespace in ("", ' xmlns="http://maven.apache.org/SETTINGS/1.2.0"'):
+                settings.write_text(f'<settings{namespace}><servers><server><id>other</id><username>wrong</username><password>wrong</password></server><server><id>nexus-releases</id><username>publisher</username><password>a&amp;b</password></server></servers></settings>', encoding="utf-8")
+                self.assertEqual(publication_credentials(settings, "nexus-releases"), ("publisher", "a&b"))
+                with self.assertRaises(ValueError):
+                    publication_credentials(settings, "missing")
+
+    def test_explicit_credentials_are_fallback_when_settings_unavailable(self):
+        with patch.dict(os.environ, {"TWINE_USERNAME": "explicit", "TWINE_PASSWORD": "secret"}, clear=True):
+            self.assertEqual(publication_credentials(Path("nonexistent-settings.xml"), "nexus-releases"), ("explicit", "secret"))
+            del os.environ["TWINE_PASSWORD"]
+            with self.assertRaises(ValueError):
+                publication_credentials(Path("nonexistent-settings.xml"), "nexus-releases")
+
+    def test_maven_credentials_take_precedence_over_complete_or_partial_twine_bindings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "settings.xml"
+            settings.write_text('<settings><servers><server><id>nexus-releases</id><username>maven-user</username><password>maven-password</password></server></servers></settings>', encoding="utf-8")
+            for environment in ({"TWINE_USERNAME": "other", "TWINE_PASSWORD": "other-password"}, {"TWINE_USERNAME": "other"}, {"TWINE_PASSWORD": "other-password"}):
+                with patch.dict(os.environ, environment, clear=True):
+                    self.assertEqual(publication_credentials(settings, "nexus-releases"), ("maven-user", "maven-password"))
+
+    def test_twine_fallback_when_maven_settings_cannot_provide_credentials(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"TWINE_USERNAME": "fallback-user", "TWINE_PASSWORD": "fallback-password"}, clear=True):
+            settings = Path(directory) / "settings.xml"
+            for content in ("<settings>malformed", "<settings/>", '<settings><servers><server><id>nexus-releases</id><username>publisher</username><password>{encrypted}</password></server></servers></settings>'):
+                settings.write_text(content, encoding="utf-8")
+                self.assertEqual(publication_credentials(settings, "nexus-releases"), ("fallback-user", "fallback-password"))
+
+    def test_maven_environment_references_and_unusable_settings(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"NEXUS_USER": "publisher", "NEXUS_PASSWORD": "secret"}, clear=True):
+            settings = Path(directory) / "settings.xml"
+            settings.write_text('<settings><servers><server><id>custom</id><username>${env.NEXUS_USER}</username><password>${env.NEXUS_PASSWORD}</password></server></servers></settings>', encoding="utf-8")
+            self.assertEqual(publication_credentials(settings, "custom"), ("publisher", "secret"))
+            del os.environ["NEXUS_PASSWORD"]
+            with self.assertRaises(ValueError):
+                publication_credentials(settings, "custom")
+            for password in ("", "{encrypted}", "${unresolved}"):
+                settings.write_text(f'<settings><servers><server><id>custom</id><username>publisher</username><password>{password}</password></server></servers></settings>', encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    publication_credentials(settings, "custom")
+            settings.write_text("<settings>malformed", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "valid XML"):
+                publication_credentials(settings, "custom")
+            settings.unlink()
+            with self.assertRaisesRegex(ValueError, "Cannot read Maven settings"):
+                publication_credentials(settings, "custom")
+
+    def test_upload_passes_credentials_in_environment_only(self):
+        arguments = ["publish", "--repository-url", "http://dragon:8089/repository/pypi-hosted/"]
+        with patch.dict(os.environ, {"TWINE_USERNAME": "publisher", "TWINE_PASSWORD": "secret"}, clear=True), patch("sys.argv", arguments), patch("ci.publish_package.publication_files", return_value=[Path("package.whl"), Path("package.tar.gz")]), patch("ci.publish_package.subprocess.run") as run:
+            publish_main()
+            self.assertNotIn("secret", " ".join(run.call_args.args[0]))
+            self.assertEqual(run.call_args.kwargs["env"]["TWINE_PASSWORD"], "secret")
+            self.assertEqual(run.call_args.kwargs["env"]["TWINE_USERNAME"], "publisher")
+
+    def test_upload_uses_configured_maven_file_and_server(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Path(directory) / "settings.xml"
+            settings.write_text('<settings><servers><server><id>custom</id><username>maven-user</username><password>maven-password</password></server></servers></settings>', encoding="utf-8")
+            environment = {"MAVEN_SETTINGS_PATH": str(settings), "MAVEN_SERVER_ID": "custom", "TWINE_REPOSITORY_URL": "http://dragon:8089/repository/pypi-hosted/"}
+            with patch.dict(os.environ, environment, clear=True), patch("sys.argv", ["publish"]), patch("ci.publish_package.publication_files", return_value=[Path("package.whl"), Path("package.tar.gz")]), patch("ci.publish_package.subprocess.run") as run:
+                publish_main()
+                self.assertEqual(run.call_args.kwargs["env"]["TWINE_USERNAME"], "maven-user")
+                self.assertEqual(run.call_args.kwargs["env"]["TWINE_PASSWORD"], "maven-password")
+                self.assertNotIn("maven-password", " ".join(run.call_args.args[0]))
+                self.assertNotIn("TWINE_PASSWORD", os.environ)
+
+    def test_preflight_checks_credentials_without_artifacts_or_upload(self):
+        arguments = ["publish", "--check-credentials", "--repository-url", "http://dragon:8089/repository/pypi-hosted/"]
+        with patch.dict(os.environ, {"TWINE_USERNAME": "publisher", "TWINE_PASSWORD": "secret"}, clear=True), patch("sys.argv", arguments), patch("ci.publish_package.publication_files") as artifacts, patch("ci.publish_package.subprocess.run") as run, patch("builtins.print") as output:
+            publish_main()
+            artifacts.assert_not_called()
+            run.assert_not_called()
+            self.assertNotIn("secret", str(output.call_args))
+
     def test_release_and_development_versions(self):
         self.assertEqual(package_version("0.1.0", tag="v0.1.0"), "0.1.0")
         self.assertEqual(package_version("0.1.0", build_number="42"), "0.1.0.dev42")
