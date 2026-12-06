@@ -117,7 +117,7 @@ class TestObservationIdentity(unittest.TestCase):
     def test_bootstrap_rejects_model_results_for_a_replaced_source_observation(self):
         memory = WorkingMemory()
         initial = ["Temple", "Obvious exits:", "North"]
-        bootstrap = Bootstrapper(None, [], "Example", channel=object(), memory=memory, prompts={"look": Prompt(name="look", model="test", system="Read the room.", user="{look}", json_schema={"type": "object"}, tokens={})})
+        bootstrap = Bootstrapper(None, [], "Example", channel=_channel(_QueueClient()), memory=memory, prompts={"look": Prompt(name="look", model="test", system="Read the room.", user="{look}", json_schema={"type": "object"}, tokens={})})
         bootstrap._observe_room(initial)
 
         def answer(_body):
