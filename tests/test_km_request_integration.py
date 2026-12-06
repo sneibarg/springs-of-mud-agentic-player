@@ -15,7 +15,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.memory.InferenceRequest import InferenceRequest
 from som_agentic_player.memory.PlayClock import PlayClock
 from som_agentic_player.knowledge.AggressionQuestion import AggressionQuestion
-from som_agentic_player.km.KmSyntax import frame, now_has, request_frame, seq
+from som_agentic_player.km.KmSyntax import command_frame, frame, now_has, request_frame, seq
+from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
+from som_agentic_player.memory.EvidenceJournal import EvidenceJournal
 from som_agentic_player.knowledge.LevelGoal import LevelGoal
 from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading
 from som_agentic_player.knowledge.RegearQuestion import RegearQuestion
@@ -64,6 +66,18 @@ class TestKmRequestIntegration(unittest.TestCase):
         scenarios.append({"label": "typed-aggression-incomplete", "expressions": [now_has(room_b, [("som-room-in-area", "nil")])] + typed.aggression(request("aggression"), "A", "B").expressions()})
         scenarios.append({"label": "recovery-revoked-gear", "expressions": [now_has("*" + player, [("som-gear-state", "nil")])] + typed.gear(request("regear"), ["sword"]).expressions()})
         scenarios.append({"label": "recovery-revoked-commands", "expressions": [now_has("*" + player, [("som-known-command", seq([]))])] + typed.commands(request("commands")).expressions()})
+        commands = EvidenceJournal(stream_id="canonical-commands")
+        adapter = KmEvidenceAdapter(player)
+        first_command = commands.append("commands", origin="bootstrap", payload={"available": ["down"], "commands": [{"name": "down", "category": "movement", "help_text": "Initial help."}]}, transferable=True)
+        raw_help = commands.append("help", origin="bootstrap", command="help down", payload={"command": "down", "text": "Raw help."}, transferable=True)
+        model_help = commands.append("model_enrichment", origin="bootstrap", source="model", command="help down", source_ids=(raw_help.observation_id,), payload={"applied": True, "commands": [{"name": "down", "category": "movement", "help_text": "Enriched help."}]}, transferable=True)
+        subject = command_frame(player, "down")
+        command_queries = [f"(the som-known-command of *{player})", f"(the som-command-help of {subject})", f"(the som-command-category of {subject})"]
+        for label, record in (("canonical-initial", first_command), ("canonical-raw", raw_help), ("canonical-enriched", model_help)):
+            scenarios.append({"label": label, "expressions": list(adapter.plan(record, commands).expressions) + command_queries})
+        fresh_commands = EvidenceJournal(stream_id="canonical-fresh")
+        fresh_command = fresh_commands.append("commands", origin="restore", payload={"available": ["down"]}, transferable=True)
+        scenarios.append({"label": "canonical-cleared", "expressions": list(KmEvidenceAdapter(player).plan(fresh_command, fresh_commands).expressions) + command_queries})
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / "requests.json"
             data.write_text(json.dumps({"player": player, "scenarios": scenarios}), encoding="utf-8")
@@ -124,6 +138,13 @@ class TestKmRequestIntegration(unittest.TestCase):
         self.assertEqual(decode.aggression(answers("typed-aggression-incomplete"))[0], "incomplete")
         self.assertNotIn(decode.gear(answers("recovery-revoked-gear"))[0], {"planned", "complete"})
         self.assertEqual(decode.commands(answers("recovery-revoked-commands")), ("empty", ()))
+        for label in ("canonical-initial", "canonical-raw", "canonical-enriched", "canonical-cleared"):
+            self.assertEqual(by_name[label][-3]["answer"], f"((:seq {subject}))")
+        self.assertEqual(by_name["canonical-initial"][-2]["answer"], '("Initial help.")')
+        self.assertEqual(by_name["canonical-raw"][-2]["answer"], '("Raw help.")')
+        self.assertEqual(by_name["canonical-enriched"][-2]["answer"], '("Enriched help.")')
+        self.assertEqual(by_name["canonical-cleared"][-2]["answer"], "nil")
+        self.assertEqual(by_name["canonical-cleared"][-1]["answer"], "nil")
 
 
 if __name__ == "__main__":

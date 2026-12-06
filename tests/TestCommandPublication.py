@@ -27,12 +27,13 @@ class TestCommandPublication(unittest.TestCase):
             for record in (raw, model):
                 plan = adapter.plan(record, journal)
                 self.assertEqual(plan.status, "mapped")
-                self.assertEqual(len(plan.expressions), 2)
+                self.assertEqual(len(plan.expressions), 1)
                 self.assertIn(f"(som-command-name ({name}))", plan.expressions[0])
-                subjects[name] = plan.expressions[0].split()[0][1:]
-                self.assertIn("(:seq " + " ".join(subjects[item] for item in names) + ")", plan.expressions[1])
+                self.assertEqual(subjects[name], plan.expressions[0].split()[0][1:])
+                self.assertNotIn("(som-known-command (", plan.expressions[0])
                 plans.append(plan)
-        self.assertEqual(sum(len(plan.expressions) for plan in plans), 160 * 5 + 1)
+        self.assertEqual(sum(len(plan.expressions) for plan in plans), 160 * 3 + 1)
+        self.assertEqual(len({expression.split()[0][1:] for plan in plans for expression in plan.expressions if "(instance-of (Som-Known-Command))" in expression}), 160)
         self.assertEqual(adapter.plan(model, journal), KmEvidenceAdapter(adapter.player_name).plan(model, journal))
         self.assertFalse(journal.accepted_ids)
 
@@ -115,5 +116,16 @@ class TestCommandPublication(unittest.TestCase):
         valid = journal.append("help", origin="bootstrap", payload={"command": "look", "text": "New help."}, transferable=True)
         plan = adapter.plan(valid, journal)
         self.assertEqual(plan.status, "mapped")
-        self.assertEqual(len(plan.expressions), 2)
+        self.assertEqual(len(plan.expressions), 1)
         self.assertEqual(plan, KmEvidenceAdapter(adapter.player_name).plan(valid, journal))
+
+    def test_fresh_stream_replaces_absent_metadata_explicitly(self):
+        old = EvidenceJournal(stream_id="old")
+        record = old.append("commands", origin="bootstrap", payload={"available": ["down"], "commands": [{"name": "down", "category": "movement", "help_text": "Old help."}]}, transferable=True)
+        old_plan = KmEvidenceAdapter("Player-account-Example").plan(record, old)
+        fresh = EvidenceJournal(stream_id="fresh")
+        record = fresh.append("commands", origin="bootstrap", payload={"available": ["down"]}, transferable=True)
+        fresh_plan = KmEvidenceAdapter("Player-account-Example").plan(record, fresh)
+        self.assertEqual(old_plan.expressions[0].split()[0], fresh_plan.expressions[0].split()[0])
+        self.assertIn("(som-command-category (nil))", fresh_plan.expressions[0])
+        self.assertIn("(som-command-help (nil))", fresh_plan.expressions[0])

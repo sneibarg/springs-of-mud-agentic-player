@@ -92,13 +92,14 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         self.assertEqual(self.journal.accepted_ids, set())
         self.assertEqual(EvidenceMapping.from_json(json.loads(json.dumps(asdict(first)))), first)
 
-    def test_player_and_stream_frames_are_isolated(self):
+    def test_command_frames_are_player_owned_and_stable_across_streams(self):
         record = _record(self.journal, "commands", {"available": ["look"]})
         other = KmEvidenceAdapter("Player-other-Example").plan(record, self.journal)
         self.assertNotEqual(other.expressions, self.plan(record).expressions)
         other_journal = EvidenceJournal(stream_id="other")
         other_record = _record(other_journal, "commands", {"available": ["look"]})
-        self.assertNotEqual(self.adapter.plan(other_record, other_journal).expressions, self.plan(record).expressions)
+        self.assertEqual(self.adapter.plan(other_record, other_journal).expressions, self.plan(record).expressions)
+        self.assertNotEqual(other_record.observation_id, record.observation_id)
         with self.assertRaises(ValueError):
             self.adapter.plan(record, other_journal)
 

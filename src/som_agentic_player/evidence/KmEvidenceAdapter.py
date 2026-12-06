@@ -131,13 +131,11 @@ class KmEvidenceAdapter:
             previous = rows.get(command.name)
             if previous is not None and previous[0] == command:
                 continue
-            subject = command_frame(self.player_name, command.name, record.observation_id)
+            subject = command_frame(self.player_name, command.name)
             rows[command.name] = (command, subject)
-            pairs = [("instance-of", "Som-Known-Command"), ("som-command-name", token(command.name))]
-            if command.category:
-                pairs.append(("som-command-category", token(command.category.lower())))
-            if command.help_text:
-                pairs.append(("som-command-help", km_string(command.help_text)))
+            # Replace every mutable slot, including absent fields, so a fresh
+            # prefix cannot inherit stale metadata from an earlier session.
+            pairs = [("instance-of", "Som-Known-Command"), ("som-command-name", token(command.name)), ("som-command-category", token(command.category.lower()) if command.category else "nil"), ("som-command-help", km_string(command.help_text) if command.help_text else "nil")]
             forms.append(now_has(subject, pairs))
         if state["available"] is not None:
             membership = tuple(rows[name][1] for name in state["available"])

@@ -26,12 +26,15 @@ def frame(player: str, kind: str, identifier: str) -> str:
 
 
 
-def command_frame(player: str, name: str, observation_id: str) -> str:
+def command_frame(player: str, name: str, observation_id: str | None = None) -> str:
+    """One stable player-owned command; the legacy observation argument does not change identity."""
     player = player_frame(player)[1:]
-    if not isinstance(name, str) or not name or not isinstance(observation_id, str) or not observation_id:
-        raise ValueError("A command frame requires a name and observation identity")
+    if not isinstance(name, str) or not name or observation_id is not None and (not isinstance(observation_id, str) or not observation_id):
+        raise ValueError("A command frame requires a name and a valid optional observation identity")
     readable = "".join(chr(value) if 48 <= value <= 57 or 65 <= value <= 90 or 97 <= value <= 122 or value == 45 else f"_{value:02x}" for value in name.encode("utf-8"))
-    scope = json.dumps([player, observation_id], ensure_ascii=True, separators=(",", ":"))
+    # A command is one player-owned entity. Its category/help change over time;
+    # immutable observation revisions belong to the journal, not new KM frames.
+    scope = json.dumps([player], ensure_ascii=True, separators=(",", ":"))
     suffix = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:24]
     return f"*som-known-command-{readable}--{suffix}"
 

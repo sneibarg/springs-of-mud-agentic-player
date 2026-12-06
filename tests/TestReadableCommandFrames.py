@@ -30,11 +30,13 @@ class TestReadableCommandFrames(unittest.TestCase):
         self.assertIn('(som-command-name ("delete"))', plan.expressions[3])
         self.assertEqual(KmEvidenceAdapter("Player-account-Janky").plan(record, journal), plan)
 
-    def test_scope_separates_players_streams_and_observation_revisions(self):
+    def test_scope_separates_players_and_reuses_commands_across_observation_revisions(self):
         base = command_frame("Player-a", "scan", "stream:1")
         self.assertEqual(base, command_frame("*Player-a", "scan", "stream:1"))
-        for player, observation in (("Player-b", "stream:1"), ("Player-a", "other:1"), ("Player-a", "stream:2")):
-            self.assertNotEqual(base, command_frame(player, "scan", observation))
+        self.assertEqual(base, command_frame("Player-a", "scan"))
+        self.assertNotEqual(base, command_frame("Player-b", "scan", "stream:1"))
+        for observation in ("other:1", "stream:2"):
+            self.assertEqual(base, command_frame("Player-a", "scan", observation))
 
     def test_punctuation_unicode_and_escape_like_names_remain_safe_and_distinct(self):
         names = ("!", "_21", "a b", "a_20b", "\u00e9", "e", "delete) (bad", "a:b", "a_b")
