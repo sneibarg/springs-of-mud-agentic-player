@@ -215,3 +215,15 @@ class TestSessionKeepalive(unittest.TestCase):
         clock.now = 60
         engine.maintain(reason="shutdown")
         self.assertEqual(client.sent, [])
+
+    def test_all_blocked_handoff_still_runs_the_idle_keepalive(self):
+        keepalive, clock, client, memory = self._ready()
+        record = memory.session.evidence.append("players", origin="bootstrap", payload={"players": []}, transferable=True)
+        handoff = EvidenceHandoff(memory, _Player(), validate=lambda: None, clock=clock)
+        handoff.state.blocked[record.observation_id] = "No KM mapping for players"
+        engine = GameplayEngine(keepalive.channel, memory, WorldKnowledge(), None, handoff=handoff)
+        clock.now = 30
+        result = engine.maintain()
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(client.sent, [""])
+        self.assertFalse(memory.session.evidence.accepted_ids)

@@ -152,6 +152,55 @@ class TestEvidenceHandoff(unittest.TestCase):
         self.assertEqual(self.player.calls, held)
         self.assertIn(gap.observation_id, self.memory.session.handoff.blocked)
 
+    def test_large_all_blocked_backlog_does_not_run_empty_batches_on_each_tick(self):
+        journal = self.memory.session.evidence
+        for index in range(53):
+            journal.append("players", origin="bootstrap", payload={"players": []}, transferable=True)
+        for batch in range(8):
+            self.handoff.tick(reason="bootstrap")
+        self.assertEqual(len(self.handoff.state.blocked), 53)
+        accepted = set(journal.accepted_ids)
+        with patch.object(self.handoff.adapter, "plan", wraps=self.handoff.adapter.plan) as planner, patch("som_agentic_player.evidence.EvidenceHandoff.logger") as log:
+            for tick in range(250):
+                self.clock.now += 0.25
+                result = self.handoff.tick()
+                self.assertEqual((result.status, result.expressions, result.accepted, result.pending), ("blocked", 0, 0, 53))
+            planner.assert_not_called()
+            log.info.assert_not_called()
+        self.assertEqual(journal.accepted_ids, accepted)
+        self.assertEqual(self.player.calls, [])
+        self.assertFalse(self.handoff.synchronize())
+
+    def test_blocked_backlog_does_not_count_toward_the_runnable_volume_trigger(self):
+        journal = self.memory.session.evidence
+        for index in range(53):
+            record = journal.append("players", origin="bootstrap", payload={"players": []}, transferable=True)
+            self.handoff.state.blocked[record.observation_id] = "No KM mapping for players"
+        self.handoff.policy = replace(self.handoff.policy, pending_limit=2)
+        first = _commands(self.memory, ["look"])
+        self.assertEqual(self.handoff.tick().status, "blocked")
+        self.assertFalse(self.player.calls)
+        second = _commands(self.memory, ["north"])
+        result = self.handoff.tick()
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(result.accepted, 2)
+        self.assertEqual(journal.accepted_ids, {first.observation_id, second.observation_id})
+        self.assertEqual(self.handoff.state.accepted_through, 0)
+
+    def test_small_new_work_behind_blocked_records_runs_when_the_interval_expires(self):
+        journal = self.memory.session.evidence
+        gap = journal.append("players", origin="bootstrap", payload={"players": []}, transferable=True)
+        self.handoff.tick(reason="bootstrap")
+        new = _commands(self.memory, ["look"])
+        self.assertEqual(self.handoff.tick().status, "blocked")
+        self.assertFalse(self.player.calls)
+        self.clock.now += self.handoff.policy.interval_s
+        result = self.handoff.tick()
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(result.accepted, 1)
+        self.assertIn(new.observation_id, journal.accepted_ids)
+        self.assertNotIn(gap.observation_id, journal.accepted_ids)
+
     def test_partial_mapping_expressions_are_not_replayed_after_newer_indexes(self):
         partial = self.memory.session.evidence.append("score", origin="gameplay", payload={"room_updates": [], "beings": [], "visit": {"current": False}}, transferable=True)
         last = _commands(self.memory, ["look"])

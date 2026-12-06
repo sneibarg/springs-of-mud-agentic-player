@@ -24,6 +24,8 @@ Plan receipts also bind a rolling fingerprint of their immutable historical/live
 
 Unsupported records are retained and reported. Valid expressions from a partial mapping can be submitted once, with their completion retained, while that record remains pending. Completed partial plans and unsupported records are skipped on later passes so they cannot repeatedly overwrite indexes published by newer evidence. Their cached reasons remain visible. Repair requires new evidence or a controlled adapter migration; automatic hot re-planning of an older blocked record is not implemented.
 
+The pending-volume trigger counts only unblocked records that can still be processed. An all-blocked backlog returns `blocked` without opening/logging another empty batch, even when its total exceeds the volume limit. A ready bootstrap-completion marker remains eligible for publication. Small amounts of new evidence follow the normal interval; enough unblocked new evidence triggers an immediate bounded pass. Query gating, blocked reasons, receipts, and the acceptance boundary remain intact. The drive-thread keepalive continues independently of these no-work returns.
+
 The acceptance boundary advances only across a contiguous prefix of eligible records. Later accepted work cannot conceal an earlier pending gap. Live room, command availability, encounter, combat, and progress state is preserved after handoff. Accepted records remain retained for deterministic reconstruction. The in-process EvidenceProjection cursor folds each unchanged prefix record once while advancing, retaining the latest plan and projection indexes. It does not retain every historical expression plan. Automatic journal compaction requires a sufficient durable checkpoint/base projection and is deferred.
 
 ## Inference and completion
@@ -37,7 +39,7 @@ BootstrapCompletion is invoked through the same bounded sender after its require
 | Default | Value |
 | --- | --- |
 | Periodic interval | 30 seconds |
-| Pending-volume trigger | 32 eligible observations |
+| Pending-volume trigger | 32 unblocked eligible observations |
 | Observations considered per pass | 8 |
 | Prefix records projected per pass | 128 |
 | Successful expressions per pass | 64 |

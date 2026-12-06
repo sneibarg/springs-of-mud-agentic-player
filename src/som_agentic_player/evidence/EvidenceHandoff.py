@@ -74,8 +74,13 @@ class EvidenceHandoff:
         now = self.clock()
         if now < self.retry_at and reason not in {"bootstrap", "idle", "shutdown"}:
             return HandoffResult("backoff", pending=len(pending))
-        if reason == "periodic" and now < self.next_due and len(pending) < self.policy.pending_limit:
-            return HandoffResult("pending" if pending else "synchronized", pending=len(pending))
+        runnable = [record for record in pending if record.observation_id not in self.state.blocked]
+        blocked = len(pending) - len(runnable)
+        completion_ready = not self.historical and self.session.bootstrap.ready(self.journal)
+        if pending and not runnable and not completion_ready:
+            return HandoffResult("blocked", pending=len(pending))
+        if reason == "periodic" and now < self.next_due and len(runnable) < self.policy.pending_limit:
+            return HandoffResult("blocked" if blocked else "pending" if pending else "synchronized", pending=len(pending))
         deadline = now + self.policy.time_budget_s
         logger.info("KM handoff started: reason=%s pending=%d blocked=%d max_expressions=%d time_budget=%.3fs.", reason, len(pending), len(self.state.blocked), self.policy.max_expressions, self.policy.time_budget_s)
         remaining = [self.policy.max_expressions]
@@ -102,11 +107,9 @@ class EvidenceHandoff:
 
         try:
             observations = 0
-            for record in pending:
+            for record in runnable:
                 if self.clock() >= deadline:
                     break
-                if record.observation_id in self.state.blocked:
-                    continue
                 if observations >= self.policy.max_observations or self.clock() >= deadline:
                     break
                 observations += 1
