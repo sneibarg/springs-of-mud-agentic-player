@@ -1,7 +1,7 @@
 import logging
-import re
 from dataclasses import asdict
 
+from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.net.rest.KmClient import KmError
 from som_agentic_player.knowledge.InferenceCoordinator import InferenceCoordinator
@@ -19,8 +19,6 @@ logger = logging.getLogger(__name__)
 _DIRECTIONS = {"north", "south", "east", "west", "up", "down"}
 _REFUSED = {"quit", "delete", "murder", "steal", "password", "!"}
 _TRAVEL_WHILE_FIGHTING = _DIRECTIONS | {"kill", "recall"}
-_MOVEMENT_REFUSAL = re.compile(r"cannot go|can['’]t go|couldn['’]t escape|could not escape|is closed|is locked|too exhausted|not enough movement", re.IGNORECASE)
-_PROMPT_HIT = re.compile(r"<\s*(?P<hit>\d+)\s*hp\b", re.IGNORECASE)
 
 
 class GameplayEngine:
@@ -348,7 +346,7 @@ class GameplayEngine:
             pending = self.memory.session.pending_action
             if pending is not None and pending.target_id and pending.target_id in self.memory.session.room.occupant_ids and not any("not here" in line.lower() or "can't" in line.lower() or "cannot" in line.lower() for line in lines):
                 self.memory.session.combat.engage(pending.target_id)
-        elif verb == "flee" and (self.memory.session.room.current or any("you flee" in line.lower() for line in lines)) and not _MOVEMENT_REFUSAL.search("\n".join(lines)):
+        elif verb == "flee" and (self.memory.session.room.current or any("you flee" in line.lower() for line in lines)) and match_output("movement_refusal", "\n".join(lines)) is None:
             self.memory.session.combat.leave_fight()
         elif verb == "scan":
             direction = argument.strip().lower()
@@ -374,9 +372,9 @@ class GameplayEngine:
             self.memory.session.score_unread = True
 
     def _prompt_hit(self) -> int | None:
-        match = _PROMPT_HIT.search(self.memory.session.last_prompt)
+        match = match_output('prompt_hit', self.memory.session.last_prompt)
         if match is not None:
-            return int(match.group("hit"))
+            return int(match["hit"])
         return self.memory.session.combat.hit
 
     def _known(self, verb: str) -> bool:

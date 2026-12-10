@@ -1,18 +1,14 @@
-import re
-
 from dataclasses import dataclass, field
 
+from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.channel.CommandChannel import CommandChannel, is_prompt
 from som_agentic_player.knowledge.WorldKnowledge import AreaRecord, BeingRecord, PlayerRecord, RoomSnapshot
 
 
 _AREA_COLUMNS = 39
-_AREA = re.compile(r"^(?:\[(?P<levels>[^\]]+)\]\s*)?(?:(?P<author>[^:\[]+):\s*)?(?P<name>\S.*?)\s*$")
-_WHO = re.compile(r"^\[(?P<level>\d+)\s+(?P<race>\S+)\s+(?P<class_name>\S+)\]" r"(?P<flags>(?:\s+\([^)]+\))*)\s+" r"(?P<name>\S+)\s*(?P<title>.*)$")
 _POSES = ((" is DEAD!!", "dead"), (" is mortally wounded.", "mortally wounded"), (" is incapacitated.", "incapacitated"), (" is lying here stunned.", "stunned"), (" is sleeping here.", "sleeping"), (" is resting here.", "resting"), (" is sitting here.", "sitting"), (" is here, fighting ", "fighting"), (" is here.", "here"))
 _DIRECTIONS = {"north", "east", "south", "west", "up", "down"}
 _ARTICLES = {"a", "an", "the", "some"}
-_LOOK_PREFIX = re.compile(r"^\((?P<label>[^)\n]+)\)\s*")
 
 
 @dataclass
@@ -75,11 +71,11 @@ def parse_who(lines: list[str], agent_character_names: set[str], self_character:
         stripped = line.strip()
         if not stripped or is_prompt(stripped) or stripped.lower().startswith("players found"):
             continue
-        match = _WHO.match(stripped)
+        match = match_output('who', stripped)
         if match is None:
             continue
-        name = match.group("name")
-        players.append(PlayerRecord(name=name, level=int(match.group("level")), race=match.group("race"), character_class=match.group("class_name"), title=match.group("title").strip(), flags=match.group("flags").strip(), agentic=name.lower() in agent_names, self_character=name.lower() == self_name))
+        name = match["name"]
+        players.append(PlayerRecord(name=name, level=int(match["level"]), race=match["race"], character_class=match["class_name"], title=match["title"].strip(), flags=match["flags"].strip(), agentic=name.lower() in agent_names, self_character=name.lower() == self_name))
     return players
 
 
@@ -94,14 +90,15 @@ def parse_room(lines: list[str], players: list[PlayerRecord]) -> RoomObservation
         if is_prompt(line):
             continue
         stripped = line.strip()
-        if stripped.lower().startswith("obvious exits"):
+        compact = match_output("compact_exits", stripped)
+        if compact is not None:
+            saw_exits = True
+            in_exits = False
+            exits.extend(direction.lower() for direction in compact["exits"].split() if direction.lower() in _DIRECTIONS)
+            continue
+        if match_output("exit_header", stripped) is not None:
             in_exits = True
             saw_exits = True
-            continue
-        presence = _parse_presence(stripped)
-        if presence is not None:
-            in_exits = False
-            presences.append(presence)
             continue
         if in_exits:
             direction = _exit_direction(stripped)
@@ -114,6 +111,10 @@ def parse_room(lines: list[str], players: list[PlayerRecord]) -> RoomObservation
             in_exits = False
         if line.startswith("    ") and stripped:
             items.append(stripped)
+            continue
+        presence = _parse_presence(stripped)
+        if presence is not None:
+            presences.append(presence)
             continue
         if stripped:
             prose.append(stripped)
@@ -146,14 +147,14 @@ def _column_chunks(line: str, width: int) -> list[str]:
 
 
 def _parse_area_chunk(chunk: str) -> AreaRecord | None:
-    match = _AREA.match(chunk.strip())
+    match = match_output("area_credit", chunk.strip()) or match_output("area", chunk.strip())
     if match is None:
         return None
-    name = (match.group("name") or "").strip()
+    name = (match["name"] or "").strip()
     if not name:
         return None
-    author = (match.group("author") or "").strip()
-    levels = (match.group("levels") or "").strip()
+    author = (match["author"] or "").strip()
+    levels = (match["levels"] or "").strip()
     return AreaRecord(name=name, author=author, level_range=levels)
 
 
@@ -166,13 +167,13 @@ def split_look_prefixes(line: str) -> tuple[list[str], str]:
     auras: list[str] = []
     rest = line.strip()
     while True:
-        match = _LOOK_PREFIX.match(rest)
+        match = match_output('look_prefix', rest)
         if match is None:
             break
-        label = match.group("label").strip()
+        label = match["label"].strip()
         if label.lower().endswith(" aura"):
             auras.append(label)
-        rest = rest[match.end():]
+        rest = match["rest"]
     return auras, rest
 
 
@@ -183,6 +184,9 @@ def _parse_presence(line: str) -> Presence | None:
     long description: `A healer is here, selling spells.`
     """
     auras, stripped = split_look_prefixes(line)
+    furniture = match_output("furniture_presence", stripped)
+    if furniture is not None:
+        return Presence(name=furniture["name"], pose=furniture["pose"], detail=furniture["detail"], auras=auras)
     for suffix, pose in _POSES:
         if stripped.endswith(suffix) or (pose == "fighting" and suffix in stripped):
             name = stripped.split(suffix, 1)[0].strip()

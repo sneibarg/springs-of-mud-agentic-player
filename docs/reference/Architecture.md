@@ -13,6 +13,7 @@ This runtime logs an autonomous player into Springs of MUD. Agent identity/perso
 - `src/som_agentic_player/play` owns one observe-decide-act step. `KnowledgeGameplay` turns one fresh conclusion into one supported action.
 - `src/som_agentic_player/channel` owns one game exchange and its failures. `CommandChannel` sends a line and reads through the playing prompt.
 - `src/som_agentic_player/observe` owns server-text parsing. ObservationPipeline feeds live memory and immutable evidence from the same server reply.
+- `src/som_agentic_player/text` owns the shared declarative output regex grammar and named-capture matcher. Transport prompt recognition, memory value parsing, bootstrap filtering, and observation consumers share these primitives without importing each other's gameplay code.
 - `src/som_agentic_player/bootstrap` owns the first-login lesson. `BootstrapCompletion` publishes the bootstrap marker after collected evidence is accepted.
 - `src/som_agentic_player/knowledge` owns the local WorldKnowledge cache, fresh inference requests, and the typed KM question results.
 - `src/som_agentic_player/km` owns expression encoding and printed-answer reading.

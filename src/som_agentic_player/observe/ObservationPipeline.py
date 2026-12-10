@@ -1,14 +1,14 @@
 from dataclasses import asdict
-import re
 
+from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.observe.HelpReader import parse_command_names, parse_help
 from som_agentic_player.observe.MemoryObservation import apply_room_observation, observe_line, parse_score
 from som_agentic_player.observe.WorldReader import parse_areas, parse_room, parse_who
 from som_agentic_player.observe.OutcomeObservation import OutcomeObservation
 from som_agentic_player.observe.GameEventObservation import GameEventObservation
+from som_agentic_player.observe.OutputFrame import OutputFrame
 
 _DIRECTIONS = {"north", "south", "east", "west", "up", "down"}
-_MOVEMENT_REFUSAL = re.compile(r"cannot go|can['’]t go|couldn['’]t escape|could not escape|is closed|is locked|too exhausted|not enough movement", re.IGNORECASE)
 
 
 class ObservationPipeline:
@@ -42,6 +42,7 @@ class ObservationPipeline:
         if not complete:
             self.memory.checkpoint()
             return raw
+        frame = OutputFrame(lines)
         if prompt:
             self.memory.session.last_prompt = prompt
         kind = "observation"
@@ -70,7 +71,7 @@ class ObservationPipeline:
             payload = {"players": [asdict(player) for player in players]}
         if command not in {"login", "commands", "help", "who"} and not command.startswith("help "):
             events = GameEventObservation(self.memory, self.knowledge)
-            evaluated = events.evaluate(lines)
+            evaluated = events.evaluate(lines, frame=frame, command=command)
             # Unknown text is retained for command parsers; quoted speech never becomes feedback.
             output = [line for line, event in zip(lines, evaluated) if event["kind"] not in {"utterance", "social", "environment", "arrival", "departure", "exchange", "combat"}]
             fold_lines = [line for line, event in zip(lines, evaluated) if event["kind"] in {"room_output", "command_output", "unclassified", "presence", "blank"}]
@@ -80,14 +81,14 @@ class ObservationPipeline:
             OutcomeObservation(self.memory).receive(output, command, raw, ambiguous=any(event["kind"] in {"arrival", "departure", "combat", "unclassified"} or event["kind"] == "outcome" and event["superseded_by_room"] for event in evaluated), state_lines=state_lines)
         else:
             evaluated = [{"index": index, "kind": "command_output", "text": line} for index, line in enumerate(lines)]
-        if command == "look" and allow_partial_room and not any(line.strip().lower().startswith("obvious exits") for line in lines):
+        if command == "look" and allow_partial_room and not any(match_output("exit_header", line.strip()) is not None for line in lines):
             self._observe_room(lines, allow_partial=True)
             self.memory.session.room.current = False
             self.memory.session.room.presence_complete = False
         if command == "areas":
             kind = "listed_areas"
             payload = {"areas": [asdict(area) for area in parse_areas(lines)]}
-        if kind == "observation" and (command == "look" or any(line.strip().lower().startswith("obvious exits") for line in lines)):
+        if kind == "observation" and (command == "look" or any(match_output("exit_header", line.strip()) is not None for line in lines)):
             kind = "room"
             visit = self.memory.session.room
             room = self.memory.room_by_id(visit.room_id)
@@ -116,6 +117,7 @@ class ObservationPipeline:
             payload["beings"] = [asdict(being) for being in beings]
             payload["fresh_considers"] = {being.being_id: reading.outlook for being in beings if being.being_id in self.memory.session.room.fresh and (reading := self.memory.consider_for_id(being.being_id)) is not None}
         payload["events"] = evaluated
+        payload["matches"] = frame.to_review()
         record = journal.append(kind, origin=origin, command=command, source_ids=(raw.observation_id,), payload=payload, transferable=kind not in {"login", "help_index"})
         progress = self.memory.session.bootstrap
         if origin == "bootstrap" and progress.status == "collecting" and record.transferable:
@@ -137,8 +139,8 @@ class ObservationPipeline:
 
     def _fold(self, lines: list[str], command: str) -> None:
         verb = command.partition(" ")[0]
-        full_room = any(line.strip().lower().startswith("obvious exits") for line in lines)
-        refused = bool(_MOVEMENT_REFUSAL.search(lines[0] if full_room and lines else "\n".join(lines)))
+        full_room = any(match_output("exit_header", line.strip()) is not None for line in lines)
+        refused = match_output("movement_refusal", lines[0] if full_room and lines else "\n".join(lines)) is not None
         visit = self.memory.session.room
         if refused and verb in _DIRECTIONS | {"flee", "recall"}:
             if verb in _DIRECTIONS:
@@ -146,7 +148,7 @@ class ObservationPipeline:
                 if room is not None:
                     for entry in room.exit_records:
                         if entry.direction == verb:
-                            if any(re.search(r"cannot go|can['’]t go", line, re.IGNORECASE) for line in lines):
+                            if any(match_output("no_exit", line) is not None for line in lines):
                                 entry.active = False
                             if any("is closed" in line.lower() or "is locked" in line.lower() for line in lines):
                                 entry.requires_open = True
@@ -189,7 +191,7 @@ class ObservationPipeline:
 
     def _observe_room(self, lines: list[str], *, new_visit: bool = False, connect_from: str = "", direction: str = "", allow_partial: bool = False) -> None:
         first_line = next((line.strip() for line in lines if line.strip()), "")
-        if first_line.lower().startswith("obvious exits"):
+        if match_output("exit_header", first_line) is not None:
             self.memory.session.room.current = False
             return
         observation = parse_room(lines, list(self.knowledge.players.values()))

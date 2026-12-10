@@ -1,18 +1,12 @@
-import re
 from uuid import uuid4
 
+from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.observe.MemoryObservation import observe_line
+from som_agentic_player.observe.OutputFrame import OutputFrame
 
 
-_ENVIRONMENT = {"The sky is getting cloudy.", "It starts to rain.", "The clouds disappear.", "Lightning flashes in the sky.", "The rain stopped.", "The lightning has stopped.", "The day has begun.", "The sun rises in the east.", "The sun slowly disappears in the west.", "The night has begun."}
-_SPEECH = re.compile(r"^(?P<actor>.+?) (?P<channel>says|say|tells you|tells the group|tell the group|tells your group|tell|asks|ask|exclaims|exclaim|whispers|whisper|yells|yell|shouts|shout|gossips|gossip|chats|chat|auctions|auction|sings|sing|congratulates|congratulate|grats|gtells|gtell|immtalks|immtalk|prays|pray|oocs|ooc|questions|question|answers|answer|quotes|quote|clans|clan) '(?P<message>.*)'[.!]?$", re.IGNORECASE)
-_ARRIVAL = re.compile(r"^(?P<actor>.+?) (?:has arrived|arrives(?: from .+)?|appears(?: .+)?)[.!]$", re.IGNORECASE)
-_DEPARTURE = re.compile(r"^(?P<actor>.+?) (?:leaves(?: .+)?|has left|disappears(?: .+)?|vanishes(?: .+)?|flees(?: .+)?)[.!]$", re.IGNORECASE)
-_EXCHANGE = re.compile(r"^(?P<actor>.+?) (?P<action>gets?|drops?|gives?|puts?|buys?|sells?|wears?|wields?|holds?|removes?|donates?|sacrifices?|stops? using) (?P<detail>.+)[.!]$", re.IGNORECASE)
-_DAMAGE = r"miss(?:es)?|scratch(?:es)?|graze[sd]?|hits?|injures?|wounds?|mauls?|decimates?|devastates?|maims?|mutilates?|disembowels?|dismembers?|massacres?|mangles?|demolish(?:es)?|obliterates?|annihilates?|eradicates?|destroys?|does? UNSPEAKABLE things to"
-_COMBAT = re.compile(r"^(?P<actor>.+?) (?:[*=<> ]*)(?P<action>" + _DAMAGE + r")(?:[*=<> ]*) (?P<target>.+?)[.!]$", re.IGNORECASE)
-_OUTCOME = re.compile(r"^You receive [+-]?\d+ experience points\.$|^.+ is DEAD!!$|^They're not here\.$")
-_NEGATIVE = re.compile(r"\bcannot\b|\bcan't\b|\bdoesn't\b|\bdon't\b|\bcouldn't\b|\bdo not\b|\bnot enough\b|\bunable\b|\bfail(?:ed)? to\b", re.IGNORECASE)
+# Priority resolves semantic ambiguity; OutputFrame retains every overlapping match.
+_EVENT_RULES = (("speech", "utterance"), ("social_catalog", "social"), ("negative", "command_output"), ("environment", "environment"), ("spell_notice", "command_output"), ("arrival", "arrival"), ("departure", "departure"), ("equipment_zap", "exchange"), ("exchange", "exchange"), ("combat", "combat"), ("outcome", "outcome"), ("furniture_presence", "presence"), ("presence", "presence"))
 
 
 class GameEventObservation:
@@ -26,36 +20,31 @@ class GameEventObservation:
         self.memory = memory
         self.knowledge = knowledge
 
-    def evaluate(self, lines):
+    def evaluate(self, lines, *, frame=None, command=""):
+        frame = OutputFrame(lines) if frame is None else frame
         events = []
-        snapshot = any(line.strip().lower().startswith("obvious exits") for line in lines)
+        snapshot = any(match_output("exit_header", line.strip()) is not None for line in lines)
         actors = sorted({being.name for being in self.memory.current_beings()} | {player.name for player in self.knowledge.players.values()}, key=len, reverse=True)
         for index, line in enumerate(lines):
             text = line.strip()
             event = {"index": index, "kind": "room_output" if snapshot else "unclassified", "text": line}
             if not text:
                 event["kind"] = "blank"
-            elif (match := _SPEECH.fullmatch(text)) is not None:
-                event.update(kind="utterance", **match.groupdict())
-            elif _NEGATIVE.search(text):
+            elif command.startswith("consider ") and any(name.startswith("consider_") for name in frame.matches[index]):
                 event["kind"] = "command_output"
-            elif text in _ENVIRONMENT or text.startswith("The sky is ") and " and " in text:
-                event["kind"] = "environment"
-            elif (match := _ARRIVAL.fullmatch(text)) is not None:
-                event.update(kind="arrival", **match.groupdict())
-            elif (match := _DEPARTURE.fullmatch(text)) is not None:
-                event.update(kind="departure", **match.groupdict())
-            elif (match := _EXCHANGE.fullmatch(text)) is not None:
-                event.update(kind="exchange", **match.groupdict())
-            elif (match := _COMBAT.fullmatch(text)) is not None:
-                event.update(kind="combat", **match.groupdict())
-            elif _OUTCOME.fullmatch(text):
-                event["kind"] = "outcome"
-            elif " is here" in text:
-                event["kind"] = "presence"
-            elif not snapshot:
+            elif not snapshot and (speech := frame.matches[index].get("named_speech")) is not None and any(player.name.casefold() == speech["actor"].casefold() for player in self.knowledge.players.values()):
+                event.update(kind="utterance", channel="immtalk", **speech)
+            else:
+                selected = next(((kind, frame.matches[index][name]) for name, kind in _EVENT_RULES if name in frame.matches[index]), None)
+                if selected is not None:
+                    kind, captures = selected
+                    event.update(kind=kind, **(captures if kind != "presence" else {}))
+                    if kind == "social":
+                        actor = next((name for name in actors + ["You"] if text.casefold().startswith(name.casefold() + " ")), "")
+                        event.update(actor=actor, message=text[len(actor):].strip())
+            if event["kind"] == "unclassified" and not snapshot:
                 actor = next((name for name in actors if text.casefold().startswith(name.casefold() + " ")), None)
-                if actor is not None and re.match(r"(?:smiles?|laughs?|grins?|nods?|waves?|bows?|chuckles?|sighs?|cheers?|dances?|hugs?|kisses?)\b", text[len(actor):].strip(), re.IGNORECASE):
+                if actor is not None and match_output("social", text[len(actor):].strip()) is not None:
                     event.update(kind="social", actor=actor, message=text[len(actor):].strip())
             events.append(event)
         # A later complete room listing supersedes earlier presence/item changes.

@@ -1,15 +1,10 @@
-import re
 from dataclasses import dataclass
 
+from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.memory.WorkingMemory import SessionBeing, WorkingMemory
 from som_agentic_player.observe.WorldReader import RoomObservation, split_look_prefixes
 
 
-_FIGHTING_YOU = re.compile(r"^(?P<name>.+) is here, fighting YOU!$", re.IGNORECASE)
-_LEVEL = re.compile(r"^You are .+?, level (?P<level>\d+), (?P<age>\d+) years old \((?P<hours>\d+) hours\)\.$")
-_VITALS = re.compile(r"^You have (?P<hit>\d+)/(?P<max_hit>\d+) hit, \d+/\d+ mana, \d+/\d+ movement\.$")
-_EXP = re.compile(r"^You need (?P<exp>\d+) exp to level\.$")
-_POSITION = re.compile(r"^You are (?P<position>standing|resting|sitting|sleeping|fighting)\.$")
 _POSITION_LINES = {"You are DEAD!!": "dead", "You are mortally wounded.": "mortally wounded", "You are incapacitated.": "incapacitated", "You are stunned.": "stunned"}
 
 
@@ -28,20 +23,20 @@ def parse_score(lines: list[str]) -> ScoreReading | None:
     position = ""
     for line in lines:
         stripped = line.strip()
-        level_match = _LEVEL.match(stripped)
+        level_match = match_output('score_level', stripped)
         if level_match is not None:
-            level = int(level_match.group("level"))
-            hours = int(level_match.group("hours"))
-        vitals = _VITALS.match(stripped)
+            level = int(level_match["level"])
+            hours = int(level_match["hours"])
+        vitals = match_output('score_vitals', stripped)
         if vitals is not None:
-            hit = int(vitals.group("hit"))
-            max_hit = int(vitals.group("max_hit"))
-        exp_match = _EXP.match(stripped)
+            hit = int(vitals["hit"])
+            max_hit = int(vitals["max_hit"])
+        exp_match = match_output('score_exp', stripped)
         if exp_match is not None:
-            exp = int(exp_match.group("exp"))
-        position_match = _POSITION.match(stripped)
+            exp = int(exp_match["exp"])
+        position_match = match_output('score_position', stripped)
         if position_match is not None:
-            position = position_match.group("position")
+            position = position_match["position"]
         elif stripped in _POSITION_LINES:
             position = _POSITION_LINES[stripped]
     if level is None or hours is None or exp is None:
@@ -52,10 +47,10 @@ def parse_score(lines: list[str]) -> ScoreReading | None:
 def observe_line(memory: WorkingMemory, line: str, *, room_name: str = "", kind: str | None = None) -> SessionBeing | None:
     """A partial fighting line identifies a target only when unambiguous."""
     auras, rest = split_look_prefixes(line)
-    match = _FIGHTING_YOU.match(rest)
+    match = match_output('fighting_you', rest)
     if match is None:
         return None
-    name = match.group("name").strip()
+    name = match["name"].strip()
     visit = memory.session.room
     if visit.room_id and visit.current:
         matches = [being for being in memory.current_beings() if being.name.lower() == name.lower()]

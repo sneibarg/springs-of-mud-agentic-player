@@ -1,6 +1,6 @@
 import logging
-import re
 
+from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.channel.CommandChannel import PromptFrame
 from som_agentic_player.channel.PlayError import PlayError
 from som_agentic_player.observe.GameEventObservation import GameEventObservation
@@ -9,8 +9,6 @@ from som_agentic_player.observe.WorldReader import parse_who
 
 
 logger = logging.getLogger(__name__)
-_BACKGROUND = re.compile(r"^.+ utters? (?:the words?|an incantation)\b|^You (?:are (?:hungry|thirsty)\.|feel .+[.!]$)", re.IGNORECASE)
-_AREA_ROW = re.compile(r"^\s*(?:\[[^\]]+\]|\{[^}]+\}|[^:]+:)\s*\S")
 _ASYNC_KINDS = {"blank", "utterance", "environment", "arrival", "departure", "exchange", "combat", "social"}
 
 
@@ -62,12 +60,12 @@ class BootstrapExchange:
         if not any(line.strip() for line in lines):
             return True
         events = GameEventObservation(self.observations.memory, self.observations.knowledge).evaluate(lines)
-        if all(event["kind"] in _ASYNC_KINDS or _BACKGROUND.search(event["text"].strip()) for event in events):
+        if all(event["kind"] in _ASYNC_KINDS or match_output("background", event["text"].strip()) is not None for event in events):
             return False
         if command == "commands":
             return bool(parse_command_names(lines))
         if command == "who":
             return bool(parse_who(lines, set(), "")) or any(line.strip().lower().startswith("players found:") for line in lines)
         if command == "areas":
-            return any(_AREA_ROW.match(line) for line in lines)
+            return any(match_output("area_row", line) is not None for line in lines)
         return True

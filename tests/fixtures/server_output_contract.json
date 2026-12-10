@@ -1,0 +1,1028 @@
+{
+  "reviewed": "2026-12-10",
+  "server": "springs-of-mud-server",
+  "areas": [
+    {
+      "name": "In the Air",
+      "author": "Copper",
+      "levels": "5 10"
+    },
+    {
+      "name": "Arachnos",
+      "author": "Mahatma",
+      "levels": "5 20"
+    },
+    {
+      "name": "Astral/Githyanki",
+      "author": "Andersen",
+      "levels": "10 35"
+    },
+    {
+      "name": "Elemental Canyon",
+      "author": "Raff",
+      "levels": "5 30"
+    },
+    {
+      "name": "Dwarven Catacombs",
+      "author": "Raff",
+      "levels": "10 20"
+    },
+    {
+      "name": "Chapel Catacombs",
+      "author": "Copper",
+      "levels": "15 25"
+    },
+    {
+      "name": "Dwarven Day Care",
+      "author": "Sandman",
+      "levels": "1  5"
+    },
+    {
+      "name": "Machine Dreams",
+      "author": "Furey",
+      "levels": "1  5"
+    },
+    {
+      "name": "Dragon Tower",
+      "author": "Wench",
+      "levels": "5 30"
+    },
+    {
+      "name": "Drow City",
+      "author": "Drkside",
+      "levels": "15 25"
+    },
+    {
+      "name": "Dwarven Kingdom",
+      "author": "Anon",
+      "levels": "10 25"
+    },
+    {
+      "name": "Dylan's Area",
+      "author": "Dylan",
+      "levels": "15 25"
+    },
+    {
+      "name": "Sands of Sorrow",
+      "author": "Anon",
+      "levels": "10 20"
+    },
+    {
+      "name": "Galaxy",
+      "author": "Doctor",
+      "levels": "20 30"
+    },
+    {
+      "name": "Gnome Village",
+      "author": "Vougon",
+      "levels": "5 15"
+    },
+    {
+      "name": "Graveyard",
+      "author": "Alfa",
+      "levels": "5 10"
+    },
+    {
+      "name": "Holy Grove",
+      "author": "Alfa",
+      "levels": "5 20"
+    },
+    {
+      "name": "Haon Dor",
+      "author": "Diku",
+      "levels": "5 10"
+    },
+    {
+      "name": "High Tower of Sorcery",
+      "author": "Skylar",
+      "levels": "10 30"
+    },
+    {
+      "name": "Immortal Zone",
+      "author": "ROM",
+      "levels": "51 60"
+    },
+    {
+      "name": "Dangerous Neighborhood",
+      "author": "Raff",
+      "levels": "5 15"
+    },
+    {
+      "name": "Limbo",
+      "author": "Diku",
+      "levels": "None"
+    },
+    {
+      "name": "Old Marsh",
+      "author": "Generic",
+      "levels": "15 25"
+    },
+    {
+      "name": "The Keep of Mahn-Tor",
+      "author": "Chris",
+      "levels": "5 35"
+    },
+    {
+      "name": "Mega-City One",
+      "author": "Glop",
+      "levels": "5 35"
+    },
+    {
+      "name": "Miden'nir",
+      "author": "Copper",
+      "levels": "5 15"
+    },
+    {
+      "name": "Old Thalos",
+      "author": "Kahn",
+      "levels": "1 30"
+    },
+    {
+      "name": "Midgaard",
+      "author": "Diku",
+      "levels": "All"
+    },
+    {
+      "name": "Mob Factory",
+      "author": "PinkF",
+      "levels": "5 15"
+    },
+    {
+      "name": "Moria",
+      "author": "Alfa",
+      "levels": "5 15"
+    },
+    {
+      "name": "New Thalos",
+      "author": "Conner",
+      "levels": "10 35"
+    },
+    {
+      "name": "Nirvana",
+      "author": "Fstall",
+      "levels": "30 35"
+    },
+    {
+      "name": "Ofcol",
+      "author": "Alfa",
+      "levels": "All"
+    },
+    {
+      "name": "New Ofcol",
+      "author": "Hatchet",
+      "levels": "5 35"
+    },
+    {
+      "name": "Olympus",
+      "author": "Generic",
+      "levels": "5 50"
+    },
+    {
+      "name": "Plains of the North",
+      "author": "Copper",
+      "levels": "1 20"
+    },
+    {
+      "name": "Prototype for New Area",
+      "author": "Merc",
+      "levels": "5 35"
+    },
+    {
+      "name": "The Great Pyramid",
+      "author": "Andersen",
+      "levels": "5-50"
+    },
+    {
+      "name": "Quifael's Area",
+      "author": "Quifael",
+      "levels": "31 35"
+    },
+    {
+      "name": "Redferne's Residence",
+      "author": "Diku",
+      "levels": "20 30"
+    },
+    {
+      "name": "Mud School",
+      "author": "Hatchet",
+      "levels": "1  5"
+    },
+    {
+      "name": "Sewer",
+      "author": "Diku",
+      "levels": "5 30"
+    },
+    {
+      "name": "The Shire",
+      "author": "Poohb",
+      "levels": "5 35"
+    },
+    {
+      "name": "Smurf Village",
+      "author": "Generic",
+      "levels": "1 10"
+    },
+    {
+      "name": "Thalos",
+      "author": "Drkside",
+      "levels": "10 25"
+    },
+    {
+      "name": "Descent to Hell",
+      "author": "Strahd",
+      "levels": "32 51"
+    },
+    {
+      "name": "Troll Den",
+      "author": "Merc",
+      "levels": "10 15"
+    },
+    {
+      "name": "Valley of the Elves",
+      "author": "Hatchet",
+      "levels": "5 20"
+    },
+    {
+      "name": "Wyvern's Tower",
+      "author": "Tyrst",
+      "levels": "5 30"
+    }
+  ],
+  "messages": [
+    {
+      "source": "SOMDB.Commands.json:say:payload.toChar.default",
+      "rule": "speech",
+      "text": "You say 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:say:payload.toRoom.default",
+      "rule": "speech",
+      "text": "Marcus says 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:tell:payload.toChar.default",
+      "rule": "speech",
+      "text": "You tell Janky 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:tell:payload.toVictim.default",
+      "rule": "speech",
+      "text": "Marcus tells you 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.dead",
+      "rule": "movement_refusal",
+      "text": "Lie still; you are DEAD."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.hurt",
+      "rule": "movement_refusal",
+      "text": "You are hurt far too bad for that."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.stunned",
+      "rule": "movement_refusal",
+      "text": "You are too stunned to do that."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.sleeping",
+      "rule": "movement_refusal",
+      "text": "In your dreams, or what?"
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.resting",
+      "rule": "movement_refusal",
+      "text": "Nah... You feel too relaxed..."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.sitting",
+      "rule": "movement_refusal",
+      "text": "Better stand up first."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.fighting",
+      "rule": "movement_refusal",
+      "text": "No way! You are still fighting!"
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.invalidExit",
+      "rule": "movement_refusal",
+      "text": "Alas, you cannot go that way."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.closed",
+      "rule": "movement_refusal",
+      "text": "The a sword is closed."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.privateRoom",
+      "rule": "movement_refusal",
+      "text": "That room is private right now."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.inAir",
+      "rule": "movement_refusal",
+      "text": "You can't fly."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.inWater",
+      "rule": "movement_refusal",
+      "text": "You need a boat to go there."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.insufficientMovement",
+      "rule": "movement_refusal",
+      "text": "You are too exhausted."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.commandPositionFighting",
+      "rule": "movement_refusal",
+      "text": "No way!  You are still fighting!"
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.charmedDeparture",
+      "rule": "movement_refusal",
+      "text": "What?  And leave your beloved master?"
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toChar.wrongGuild",
+      "rule": "movement_refusal",
+      "text": "You aren't allowed in there."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toRoom.default",
+      "rule": "departure",
+      "text": "Marcus leaves west."
+    },
+    {
+      "source": "SOMDB.Commands.json:west:payload.toRoom.arrived",
+      "rule": "arrival",
+      "text": "Marcus has arrived."
+    },
+    {
+      "source": "SOMDB.Commands.json:east:payload.toRoom.default",
+      "rule": "departure",
+      "text": "Marcus leaves east."
+    },
+    {
+      "source": "SOMDB.Commands.json:north:payload.toRoom.default",
+      "rule": "departure",
+      "text": "Marcus leaves north."
+    },
+    {
+      "source": "SOMDB.Commands.json:south:payload.toRoom.default",
+      "rule": "departure",
+      "text": "Marcus leaves south."
+    },
+    {
+      "source": "SOMDB.Commands.json:up:payload.toRoom.default",
+      "rule": "departure",
+      "text": "Marcus leaves up."
+    },
+    {
+      "source": "SOMDB.Commands.json:down:payload.toRoom.default",
+      "rule": "departure",
+      "text": "Marcus leaves down."
+    },
+    {
+      "source": "SOMDB.Commands.json:auction:payload.toChar.default",
+      "rule": "speech",
+      "text": "You auction 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:auction:payload.toWorld.default",
+      "rule": "speech",
+      "text": "Marcus auctions 'Janky'"
+    },
+    {
+      "source": "SOMDB.Commands.json:buy:payload.toChar.default",
+      "rule": "exchange",
+      "text": "You buy a sword for 10 silver."
+    },
+    {
+      "source": "SOMDB.Commands.json:get:payload.toChar.default",
+      "rule": "exchange",
+      "text": "You get a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:get:payload.toRoom.default",
+      "rule": "exchange",
+      "text": "Marcus gets a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:goto:payload.toRoom.entry",
+      "rule": "arrival",
+      "text": "Marcus appears in a swirling mist."
+    },
+    {
+      "source": "SOMDB.Commands.json:goto:payload.toRoom.exit",
+      "rule": "departure",
+      "text": "Marcus disappears in a swirling mist."
+    },
+    {
+      "source": "SOMDB.Commands.json:clan:payload.toChar.default",
+      "rule": "speech",
+      "text": "You clan 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:clan:payload.toClan.default",
+      "rule": "speech",
+      "text": "Marcus clans 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:music:payload.toChar.default",
+      "rule": "speech",
+      "text": "You MUSIC: 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:music:payload.toWorld.default",
+      "rule": "speech",
+      "text": "Marcus MUSIC: 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:wield:payload.toChar.removed",
+      "rule": "exchange",
+      "text": "You stop using a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:wield:payload.toChar.wield",
+      "rule": "exchange",
+      "text": "You wield a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:wield:payload.toRoom.removed",
+      "rule": "exchange",
+      "text": "Marcus stops using a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:wield:payload.toRoom.wield",
+      "rule": "exchange",
+      "text": "Marcus wields a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:answer:payload.toChar.default",
+      "rule": "speech",
+      "text": "You answer 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:answer:payload.toWorld.default",
+      "rule": "speech",
+      "text": "Marcus answers 'Janky'"
+    },
+    {
+      "source": "SOMDB.Commands.json:gossip:payload.toChar.default",
+      "rule": "speech",
+      "text": "You gossip 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:gossip:payload.toWorld.default",
+      "rule": "speech",
+      "text": "Marcus gossips 'Janky'"
+    },
+    {
+      "source": "SOMDB.Commands.json:grats:payload.toChar.default",
+      "rule": "speech",
+      "text": "You grats 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:grats:payload.toWorld.default",
+      "rule": "speech",
+      "text": "Marcus grats 'Janky'"
+    },
+    {
+      "source": "SOMDB.Commands.json:gtell:payload.toChar.default",
+      "rule": "speech",
+      "text": "You tell your group 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:gtell:payload.toRoom.default",
+      "rule": "speech",
+      "text": "Marcus tells the group 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:question:payload.toChar.default",
+      "rule": "speech",
+      "text": "You question 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:question:payload.toWorld.default",
+      "rule": "speech",
+      "text": "Marcus questions 'Janky'"
+    },
+    {
+      "source": "SOMDB.Commands.json:quote:payload.toChar.default",
+      "rule": "speech",
+      "text": "You quote 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:quote:payload.toWorld.default",
+      "rule": "speech",
+      "text": "Marcus quotes 'Janky'"
+    },
+    {
+      "source": "SOMDB.Commands.json:shout:payload.toChar.default",
+      "rule": "speech",
+      "text": "You shout 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:shout:payload.toArea.default",
+      "rule": "speech",
+      "text": "Marcus shouts 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:yell:payload.toChar.default",
+      "rule": "speech",
+      "text": "You yell 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:yell:payload.toRoom.default",
+      "rule": "speech",
+      "text": "Marcus yells 'Hello.'"
+    },
+    {
+      "source": "SOMDB.Commands.json:drop:payload.toChar.default",
+      "rule": "exchange",
+      "text": "You drop a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:drop:payload.toRoom.default",
+      "rule": "exchange",
+      "text": "Marcus drops a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:give:payload.toChar.itemReceived",
+      "rule": "exchange",
+      "text": "You give a sword to a chest."
+    },
+    {
+      "source": "SOMDB.Commands.json:give:payload.toRoom.itemReceived",
+      "rule": "exchange",
+      "text": "Marcus gives a sword to a chest."
+    },
+    {
+      "source": "SOMDB.Commands.json:give:payload.toVictim.itemReceived",
+      "rule": "exchange",
+      "text": "Marcus gives you a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:hold:payload.toChar.hold",
+      "rule": "exchange",
+      "text": "You hold a sword in your hand."
+    },
+    {
+      "source": "SOMDB.Commands.json:hold:payload.toRoom.hold",
+      "rule": "exchange",
+      "text": "Marcus holds a sword in their hand."
+    },
+    {
+      "source": "SOMDB.Commands.json:put:payload.toChar.on",
+      "rule": "exchange",
+      "text": "You put a sword on a chest."
+    },
+    {
+      "source": "SOMDB.Commands.json:put:payload.toChar.in",
+      "rule": "exchange",
+      "text": "You put a sword in a chest."
+    },
+    {
+      "source": "SOMDB.Commands.json:put:payload.toRoom.on",
+      "rule": "exchange",
+      "text": "Marcus puts a sword on a chest."
+    },
+    {
+      "source": "SOMDB.Commands.json:put:payload.toRoom.in",
+      "rule": "exchange",
+      "text": "Marcus puts a sword in a chest."
+    },
+    {
+      "source": "SOMDB.Commands.json:sell:payload.toChar.default",
+      "rule": "exchange",
+      "text": "You sell a sword for 10 silver and 1 gold piece."
+    },
+    {
+      "source": "SOMDB.Commands.json:sacrifice:payload.toRoom.default",
+      "rule": "exchange",
+      "text": "Marcus sacrifices a sword to Mota."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.light",
+      "rule": "exchange",
+      "text": "You light a sword and hold it."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.finger",
+      "rule": "exchange",
+      "text": "You wear a sword on your left finger."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.neck",
+      "rule": "exchange",
+      "text": "You wear a sword around your neck."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.torso",
+      "rule": "exchange",
+      "text": "You wear a sword on your torso."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.head",
+      "rule": "exchange",
+      "text": "You wear a sword on your head."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.hands",
+      "rule": "exchange",
+      "text": "You wear a sword on your hands."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.arms",
+      "rule": "exchange",
+      "text": "You wear a sword on your arms."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.legs",
+      "rule": "exchange",
+      "text": "You wear a sword on your legs."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.feet",
+      "rule": "exchange",
+      "text": "You wear a sword on your feet."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.waist",
+      "rule": "exchange",
+      "text": "You wear a sword on your waist."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.aboutTorso",
+      "rule": "exchange",
+      "text": "You wear a sword about your torso."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.aboutWaist",
+      "rule": "exchange",
+      "text": "You wear a sword about your waist."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.wrist",
+      "rule": "exchange",
+      "text": "You wear a sword around your left wrist."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.shield",
+      "rule": "exchange",
+      "text": "You wear a sword as a shield."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toChar.float",
+      "rule": "exchange",
+      "text": "You release a sword and it floats next to you."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.light",
+      "rule": "exchange",
+      "text": "Marcus lights a sword and holds it."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.finger",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on left finger."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.neck",
+      "rule": "exchange",
+      "text": "Marcus wears a sword around their neck."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.torso",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on their torso."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.head",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on their head."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.hands",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on their hands."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.arms",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on their arms."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.legs",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on their legs."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.feet",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on their feet."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.waist",
+      "rule": "exchange",
+      "text": "Marcus wears a sword on their waist."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.aboutTorso",
+      "rule": "exchange",
+      "text": "Marcus wears a sword about their torso."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.aboutWaist",
+      "rule": "exchange",
+      "text": "Marcus wears a sword about their waist."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.wrist",
+      "rule": "exchange",
+      "text": "Marcus wears a sword around their left wrist."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.shield",
+      "rule": "exchange",
+      "text": "Marcus wears a sword as a shield."
+    },
+    {
+      "source": "SOMDB.Commands.json:wear:payload.toRoom.float",
+      "rule": "exchange",
+      "text": "Marcus releases a sword to float next to them."
+    },
+    {
+      "source": "SOMDB.Commands.json:flee:payload.toRoom.fled",
+      "rule": "departure",
+      "text": "Marcus has fled!"
+    },
+    {
+      "source": "SOMDB.Commands.json:enter:payload.toRoom.stepsInto",
+      "rule": "departure",
+      "text": "Marcus steps into a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:enter:payload.toRoom.arrivedThrough",
+      "rule": "arrival",
+      "text": "Marcus has arrived through a sword."
+    },
+    {
+      "source": "SOMDB.Commands.json:recall:payload.toRoom.disappears",
+      "rule": "departure",
+      "text": "Marcus disappears."
+    },
+    {
+      "source": "SOMDB.Commands.json:recall:payload.toRoom.appearsRoom",
+      "rule": "arrival",
+      "text": "Marcus appears in the room."
+    },
+    {
+      "source": "SOMDB.Commands.json:teleport:payload.toRoom.leaves",
+      "rule": "departure",
+      "text": "Marcus disappears in a mushroom cloud."
+    },
+    {
+      "source": "SOMDB.Commands.json:teleport:payload.toRoom.arrives",
+      "rule": "arrival",
+      "text": "Marcus arrives from a puff of smoke."
+    },
+    {
+      "source": "SOMDB.Spells.json:teleport:payload.toRoom.depart",
+      "rule": "departure",
+      "text": "Marcus vanishes!"
+    },
+    {
+      "source": "SOMDB.Spells.json:summon:payload.toRoom.depart",
+      "rule": "departure",
+      "text": "Marcus disappears suddenly."
+    },
+    {
+      "source": "SOMDB.Spells.json:summon:payload.toRoom.arrive",
+      "rule": "arrival",
+      "text": "Marcus arrives suddenly."
+    },
+    {
+      "source": "SOMDB.Spells.json:gate:payload.toRoom.depart",
+      "rule": "departure",
+      "text": "Marcus steps through a gate and vanishes."
+    },
+    {
+      "source": "SOMDB.Spells.json:gate:payload.toRoom.arrive",
+      "rule": "arrival",
+      "text": "Marcus has arrived through a gate."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=0",
+      "rule": "combat",
+      "text": "You miss a goblin."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=0",
+      "rule": "combat",
+      "text": "A goblin misses you."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=4",
+      "rule": "combat",
+      "text": "You scratch a goblin."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=4",
+      "rule": "combat",
+      "text": "A goblin scratches you."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=8",
+      "rule": "combat",
+      "text": "You graze a goblin."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=8",
+      "rule": "combat",
+      "text": "A goblin grazes you."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=12",
+      "rule": "combat",
+      "text": "You hit a goblin."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=12",
+      "rule": "combat",
+      "text": "A goblin hits you."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=16",
+      "rule": "combat",
+      "text": "You injure a goblin."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=16",
+      "rule": "combat",
+      "text": "A goblin injures you."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=20",
+      "rule": "combat",
+      "text": "You wound a goblin."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=20",
+      "rule": "combat",
+      "text": "A goblin wounds you."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=24",
+      "rule": "combat",
+      "text": "You maul a goblin."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=24",
+      "rule": "combat",
+      "text": "A goblin mauls you."
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=28",
+      "rule": "combat",
+      "text": "You decimate a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=28",
+      "rule": "combat",
+      "text": "A goblin decimates you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=32",
+      "rule": "combat",
+      "text": "You devastate a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=32",
+      "rule": "combat",
+      "text": "A goblin devastates you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=36",
+      "rule": "combat",
+      "text": "You maim a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=36",
+      "rule": "combat",
+      "text": "A goblin maims you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=40",
+      "rule": "combat",
+      "text": "You MUTILATE a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=40",
+      "rule": "combat",
+      "text": "A goblin MUTILATES you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=44",
+      "rule": "combat",
+      "text": "You DISEMBOWEL a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=44",
+      "rule": "combat",
+      "text": "A goblin DISEMBOWELS you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=48",
+      "rule": "combat",
+      "text": "You DISMEMBER a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=48",
+      "rule": "combat",
+      "text": "A goblin DISMEMBERS you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=52",
+      "rule": "combat",
+      "text": "You MASSACRE a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=52",
+      "rule": "combat",
+      "text": "A goblin MASSACRES you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=56",
+      "rule": "combat",
+      "text": "You MANGLE a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=56",
+      "rule": "combat",
+      "text": "A goblin MANGLES you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=60",
+      "rule": "combat",
+      "text": "You *** DEMOLISH *** a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=60",
+      "rule": "combat",
+      "text": "A goblin *** DEMOLISHES *** you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=75",
+      "rule": "combat",
+      "text": "You *** DEVASTATE *** a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=75",
+      "rule": "combat",
+      "text": "A goblin *** DEVASTATES *** you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=100",
+      "rule": "combat",
+      "text": "You === OBLITERATE === a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=100",
+      "rule": "combat",
+      "text": "A goblin === OBLITERATES === you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=125",
+      "rule": "combat",
+      "text": "You >>> ANNIHILATE <<< a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=125",
+      "rule": "combat",
+      "text": "A goblin >>> ANNIHILATES <<< you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=150",
+      "rule": "combat",
+      "text": "You <<< ERADICATE >>> a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=150",
+      "rule": "combat",
+      "text": "A goblin <<< ERADICATES >>> you!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=999",
+      "rule": "combat",
+      "text": "You do UNSPEAKABLE things to a goblin!"
+    },
+    {
+      "source": "src/combat/CombatHandler.py:dam_message:damage<=999",
+      "rule": "combat",
+      "text": "A goblin does UNSPEAKABLE things to you!"
+    }
+  ]
+}

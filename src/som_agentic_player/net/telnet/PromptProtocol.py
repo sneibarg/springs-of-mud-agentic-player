@@ -1,11 +1,7 @@
-import re
-
-
-_PROMPT = re.compile(r"^<[^>\n]*\d+\s*hp\b[^>]*>$", re.IGNORECASE)
-
+from som_agentic_player.text.OutputPatterns import match_output
 
 def is_prompt(line: str) -> bool:
-    return _PROMPT.match(line.strip()) is not None
+    return match_output('prompt', line.strip()) is not None
 
 
 def reply_gate(line: str) -> str:
