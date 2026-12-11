@@ -62,4 +62,6 @@ def _authorization_header(headers) -> Optional[str]:
 def _default_post(url, json, timeout):
     import requests
 
-    return requests.post(url, json=json, timeout=timeout)
+    from som_agentic_player.net.ClientLog import rest_call
+
+    return rest_call("POST", url, json, lambda: requests.post(url, json=json, timeout=timeout))

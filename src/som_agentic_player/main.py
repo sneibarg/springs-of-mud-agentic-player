@@ -5,6 +5,7 @@ import sys
 
 from som_agentic_player.agent.AgentConfig import AgentConfig
 from som_agentic_player.agent.AgentRegistry import AgentRegistry
+from som_agentic_player.net.ClientLog import attach as attach_client_log
 from som_agentic_player.net.local.ControlServer import ControlServer
 from som_agentic_player.net.local.RuntimeControl import RuntimeControl
 from som_agentic_player.net.rest.AgentClient import AgentStoreError
@@ -60,19 +61,18 @@ def run_agent(agent_name: str, config: AgentConfig) -> int:
 
 
 def configure_logging(log_directory: str) -> str:
-    """Write INFO logs to `agent.log` in `log_directory`. Returns that file path."""
+    """Write INFO logs to `agent.log` and DEBUG client traffic to `client.log`. Returns the INFO path."""
     os.makedirs(log_directory, exist_ok=True)
     log_file = os.path.join(log_directory, "agent.log")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s", handlers=[logging.FileHandler(log_file, encoding="utf-8"), logging.StreamHandler()], force=True)
+    attach_client_log(log_directory)
     logger.info("Log file %s.", log_file)
     return log_file
 
 
-def _log_directory(config_path: str) -> str:
-    parent = os.path.dirname(os.path.abspath(config_path))
-    if os.path.basename(parent) == "resources":
-        parent = os.path.dirname(parent)
-    return os.path.join(parent, "log")
+def _log_directory() -> str:
+    """The `log` folder in the process working directory."""
+    return os.path.join(os.getcwd(), "log")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -81,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--agent", help="Agent name from SOMDB.Agents")
     parser.add_argument("--list", action="store_true", help="List agents and exit")
     args = parser.parse_args(argv)
-    configure_logging(_log_directory(args.config))
+    configure_logging(_log_directory())
 
     config = AgentConfig.load(args.config)
     print(f"Agent config: {config}", flush=True)

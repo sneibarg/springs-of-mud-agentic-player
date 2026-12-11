@@ -67,4 +67,6 @@ def _raise_for_status(response, method: str, url: str) -> None:
 def _default_request(method, url, json, headers, timeout):
     import requests
 
-    return requests.request(method, url, json=json, headers=headers, timeout=timeout)
+    from som_agentic_player.net.ClientLog import rest_call
+
+    return rest_call(method, url, json, lambda: requests.request(method, url, json=json, headers=headers, timeout=timeout))

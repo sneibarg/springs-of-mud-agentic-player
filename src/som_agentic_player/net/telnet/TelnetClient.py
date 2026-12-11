@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from queue import Empty, Queue
 from typing import Callable, Optional
 
+from som_agentic_player.net.ClientLog import text as client_text
+
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +94,7 @@ class TelnetClient:
     def send_line(self, text: str) -> None:
         if not self._sock:
             raise RuntimeError("Not connected")
+        client_text("send", text)
         data = (text + "\r\n").encode("utf-8", errors="replace")
         with self._out_lock:
             self._sock.sendall(data)
@@ -192,6 +195,7 @@ class TelnetClient:
 
     def _emit_buffered_line(self) -> None:
         line = self._text_buf.decode("utf-8", errors="replace")
+        client_text("recv", line)
         self._in_lines.put(line)
         self._text_buf.clear()
         self._publish(line)

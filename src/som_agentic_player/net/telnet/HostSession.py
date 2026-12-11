@@ -2,6 +2,7 @@ import threading
 from collections import deque
 from typing import Callable
 
+from som_agentic_player.net.ClientLog import text as client_text
 from som_agentic_player.net.rest.AuthenticatedContext import AuthenticatedContext
 from som_agentic_player.net.telnet.HostPlayerSession import HostPlayerSession
 from som_agentic_player.net.telnet.HostSessionError import HostSessionBusy, HostSessionError
@@ -85,6 +86,7 @@ class HostSession:
         with self._lock:
             if not self._connected:
                 raise HostSessionError("Disconnected host session cannot accept another stream")
+            client_text("recv", line)
             if is_prompt(line):
                 self._last_prompt = line.strip()
                 self._prompt_number += 1
@@ -203,6 +205,7 @@ class HostSession:
                     raise HostSessionBusy("Wait for the current exchange's playing prompt")
                 self._pending = True
                 self._gate = ""
+            client_text("send", line)
             try:
                 self._send_callback(line)
             except BaseException:
