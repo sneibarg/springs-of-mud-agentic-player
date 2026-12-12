@@ -59,6 +59,7 @@ class RuntimeSession:
         self._opened = False
         self._closed = False
         self._last_persistence = None
+        self._last_bootstrap_report = None
         self._checkpoint_requested = getattr(config, "checkpoint_directory", None) is not None
         self._checkpoint_error = None
 
@@ -162,6 +163,9 @@ class RuntimeSession:
             self.on_play()
             if self.engine is None:
                 raise PlayError("Play could not bind the active login")
+            progress = self.memory.session.bootstrap
+            if progress.status == "incomplete":
+                raise RuntimeOperationError("bootstrap_" + progress.status, progress.error or "Bootstrap did not complete", operation=verb, retryable=True)
         if verb == "connect":
             return self._change_session(lambda: self.account.connect(argument, strict=True))
         if verb == "logon":
@@ -184,12 +188,30 @@ class RuntimeSession:
             knowledge = self.persistence.knowledge if self.persistence is not None else None
             self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, checkpoint_knowledge=knowledge, emit=self.emit)
             self._attach()
+            self._report_bootstrap()
 
     def on_bootstrap(self):
         self._take_host_control()
         self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, force=True, emit=self.emit)
         self._attach()
+        self._report_bootstrap()
         return self.engine
+
+    def _report_bootstrap(self) -> None:
+        if self.memory is None:
+            return
+        progress = self.memory.session.bootstrap
+        if progress.status == "not_started":
+            return
+        report = (progress.attempt_id, progress.status, progress.error)
+        if report == self._last_bootstrap_report:
+            return
+        self._last_bootstrap_report = report
+        if progress.status in {"incomplete", "blocked"}:
+            if progress.status == "incomplete" and self.control is not None:
+                self.control.handle("idle")
+            self.emit("error", f"Bootstrap {progress.status}: {progress.error or 'Required evidence has not been accepted'}. Collected evidence is retained; completion has not been asserted.")
+        self.emit("bootstrap_progress", "Bootstrap status updated.")
 
     def _take_host_control(self) -> None:
         if self.host_session is not None and not self.account.session.client.connected:
@@ -258,6 +280,7 @@ class RuntimeSession:
         try:
             if self.engine is not None:
                 self.engine.maintain(reason=reason)
+                self._report_bootstrap()
             elif reason == "shutdown" and self.memory.session.identity is not None and (self.host_session is None or self.host_session.status().owner == "runtime"):
                 try:
                     binding = SessionBinding(self.account, self.agent, self.player, self.memory)

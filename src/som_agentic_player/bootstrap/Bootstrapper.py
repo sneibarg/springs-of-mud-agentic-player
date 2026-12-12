@@ -332,6 +332,8 @@ class Bootstrapper:
 
     def _observe_room(self, lines: list[str]) -> None:
         self._room_evidence = self._receive(lines, "look")
+        if not self._room_evidence.payload.get("complete"):
+            logger.warning("Bootstrap look is incomplete; full server reply: %r", lines)
 
     def _send_room_prompts(self, lines: list[str]) -> None:
         """Send the printed room as the user text of the room prompts."""

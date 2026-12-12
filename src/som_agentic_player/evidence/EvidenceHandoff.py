@@ -72,6 +72,8 @@ class EvidenceHandoff:
             self._error(exc)
             return HandoffResult("identity_mismatch", pending=len(pending))
         now = self.clock()
+        if not self.historical:
+            self.session.bootstrap.update_handoff(self.journal, self.state.blocked)
         if now < self.retry_at and reason not in {"bootstrap", "idle", "shutdown"}:
             return HandoffResult("backoff", pending=len(pending))
         runnable = [record for record in pending if record.observation_id not in self.state.blocked]
@@ -144,6 +146,7 @@ class EvidenceHandoff:
                     self.state.blocked[record.observation_id] = "; ".join(plan.unmapped)
                     logger.warning("Evidence %s remains partially mapped: %s", record.observation_id, self.state.blocked[record.observation_id])
                 self._coverage()
+            self._coverage()
             if not self.historical and self.session.bootstrap.ready(self.journal):
                 BootstrapCompletion(self.memory, assertion=submit).publish(self.player)
             self.state.last_error = ""
@@ -159,9 +162,10 @@ class EvidenceHandoff:
             return HandoffResult("failed", sent, accepted, len(self.journal.pending()))
         self._coverage()
         sent = self.policy.max_expressions - remaining[0]
-        self.next_due = self.clock() + self.policy.interval_s
         self.retry_at = 0.0
         pending = self.journal.pending()
+        continuing = any(record.observation_id not in self.state.blocked for record in pending)
+        self.next_due = self.clock() + (0.0 if continuing else self.policy.interval_s)
         status = "blocked" if any(record.observation_id in self.state.blocked for record in pending) else "pending" if pending else "synchronized"
         logger.info("KM handoff finished: reason=%s status=%s expressions=%d accepted=%d pending=%d accepted_through=%d elapsed=%.3fs.", reason, status, sent, accepted, len(pending), self.state.accepted_through, self.clock() - now)
         return HandoffResult(status, sent, accepted, len(pending))
@@ -175,6 +179,8 @@ class EvidenceHandoff:
                 break
             covered = record.sequence
         self.state.accepted_through = covered
+        if not self.historical:
+            self.session.bootstrap.update_handoff(self.journal, self.state.blocked)
 
     def _error(self, error) -> None:
         message = str(error)

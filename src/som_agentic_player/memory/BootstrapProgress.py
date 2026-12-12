@@ -31,6 +31,21 @@ class BootstrapProgress:
 
     def finish_collection(self) -> None:
         self.status = "awaiting_acceptance" if all(self.stages.values()) else "incomplete"
+        if self.status == "incomplete":
+            self.error = "Missing bootstrap collection stages: " + ", ".join(name for name, complete in self.stages.items() if not complete)
+
+    def update_handoff(self, journal, blocked: dict[str, str]) -> None:
+        if self.status not in {"awaiting_acceptance", "blocked"}:
+            return
+        missing = [identifier for identifier in self.required_ids if identifier not in journal.accepted_ids and identifier in blocked]
+        if missing:
+            kinds = {record.observation_id: record.kind for record in journal.records}
+            details = "; ".join(f"{kinds.get(identifier, 'evidence')} {identifier}: {blocked[identifier][:240]}" for identifier in missing[:3])
+            self.status = "blocked"
+            self.error = f"KM cannot accept {len(missing)} required bootstrap records: {details}"
+        elif self.status == "blocked":
+            self.status = "awaiting_acceptance"
+            self.error = ""
 
     def ready(self, journal) -> bool:
         return self.status == "awaiting_acceptance" and bool(self.required_ids) and set(self.required_ids) <= journal.accepted_ids

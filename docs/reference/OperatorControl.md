@@ -20,4 +20,6 @@ The memory review separates top-level learned command descriptions from `session
 
 The drive loop invokes bounded [evidence maintenance](EvidenceHandoff.md) while idle and after play steps. A play-to-idle transition and graceful shutdown each request a bounded flush without issuing gameplay commands. KM-dependent decisions wait for synchronization; operator mode remains visible while a failed/unsupported handoff is pending. Connection/authentication changes invalidate the old engine rather than redirecting its knowledge writes.
 
+Bootstrap errors are explicit: incomplete collection reports its missing stages, keeps idle mode, and rejects `play` with retryable `bootstrap_incomplete` until a fresh bootstrap collects the missing input. An unsupported required KM mapping reports `blocked` with evidence IDs/kinds/reasons through the progress and error events; it does not silently count as accepted. A changed outcome is reported once, rather than repeated on every drive tick. Supported handoff work and the synchronized idle keepalive can continue while the operator inspects the retained evidence.
+
 For a host-provided session, library `idle()` retains the agent command lease; `manual()` explicitly returns it after a clean exchange boundary. This library-only operation does not extend the socket command grammar. See [Host Sessions](HostSession.md).
