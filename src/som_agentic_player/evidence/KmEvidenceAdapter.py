@@ -159,13 +159,13 @@ class KmEvidenceAdapter:
                     raise ValueError("An area author must be text")
                 pairs.append(("som-area-author", km_string(area["author"])))
             levels = area.get("level_range", "")
-            match = re.fullmatch(r"\s*(\d+)\s*[-–]\s*(\d+)\s*", levels) if levels else None
+            match = re.fullmatch(r"\s*(\d+)(?:\s*[-–]\s*|\s+)(\d+)\s*", levels) if levels else None
             if match:
                 low, high = map(int, match.groups())
                 if low > high:
                     raise ValueError("Area level range is reversed")
                 pairs.extend([("som-level-low", str(low)), ("som-level-high", str(high))])
-            elif levels:
+            elif levels and levels.strip().lower() not in {"all", "none"}:
                 missing.append(f"Unmapped area level range: {levels}")
             # Listing an area never asserts som-explored, including on later refresh.
             forms.append(now_has(subject, pairs))

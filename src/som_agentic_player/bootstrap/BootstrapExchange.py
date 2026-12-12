@@ -46,6 +46,17 @@ class BootstrapExchange:
 
     def _unsolicited(self, frame: PromptFrame) -> None:
         self._guard()
+        ignored = [line for line in frame.lines if line.strip() in {"You are hungry.", "You are thirsty."}]
+        if ignored:
+            session = self.observations.memory.session
+            session.evidence.append("server_response", origin=self.origin + "_async", lines=ignored, payload={"complete": frame.complete, "prompt": frame.prompt, "ignored_bootstrap_needs": True})
+            logger.info("Ignored %d hunger/thirst notices during bootstrap exchange; no review or KM work added.", len(ignored))
+            frame = PromptFrame(tuple(line for line in frame.lines if line.strip() not in {"You are hungry.", "You are thirsty."}), frame.complete, frame.prompt)
+            if not any(line.strip() for line in frame.lines):
+                if frame.complete:
+                    session.last_prompt = frame.prompt
+                self.observations.memory.checkpoint()
+                return
         logger.info("Bootstrap retained unsolicited frame: complete=%s lines=%d prompt=%r preview=%r.", frame.complete, len(frame.lines), frame.prompt, [line[:200] for line in frame.lines[:3]])
         notice = all(not line.strip() or match_output("background", line.strip()) is not None for line in frame.lines)
         if frame.complete and notice:

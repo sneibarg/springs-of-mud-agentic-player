@@ -116,9 +116,12 @@ class TestBootstrapExchange(unittest.TestCase):
         self.assertEqual(client.sent, ["help", "commands"] + [f"help {name}" for name in names] + ["areas", "who", "look"])
         self.assertEqual(bootstrap.memory.session.bootstrap.status, "awaiting_acceptance")
         self.assertTrue(all(knowledge.help_for(name).raw == f"{name.upper()}\nHelp for {name}." for name in names))
-        raw = [record for record in bootstrap.memory.session.evidence.records if record.origin == "bootstrap_async" and record.kind == "server_response"]
+        raw = [record for record in bootstrap.memory.session.evidence.records if record.origin == "bootstrap_async" and record.kind == "server_response" and not record.payload.get("ignored_bootstrap_needs")]
         self.assertEqual(len(raw), len(names) + 2)
-        self.assertTrue(all(record.lines == tuple(notifications) and not record.payload["complete"] and not record.transferable for record in raw))
+        self.assertTrue(all(record.lines == ("A distant bell tolls.",) and not record.payload["complete"] and not record.transferable for record in raw))
+        ignored = [record for record in bootstrap.memory.session.evidence.records if record.payload.get("ignored_bootstrap_needs")]
+        self.assertEqual(len(ignored), len(names) + 2)
+        self.assertTrue(all(record.observation_id not in bootstrap.memory.session.evidence.review.reasons for record in ignored))
         self.assertFalse(bootstrap.memory.session.observation_lines)
         self.assertFalse(bootstrap.memory.session.observation_source_ids)
 

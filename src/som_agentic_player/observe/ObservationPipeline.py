@@ -41,6 +41,13 @@ class ObservationPipeline:
         journal = self.memory.session.evidence
         origin_room_id = self.memory.session.room.movement_origin_id
         raw = journal.append("server_response", origin=origin, command=command, lines=lines, source_ids=source_ids, payload={"prompt": prompt, "complete": complete})
+        bootstrapping = self.memory.session.bootstrap.status in {"collecting", "awaiting_acceptance", "blocked"}
+        if bootstrapping and not command and any(line.strip() for line in lines) and all(not line.strip() or line.strip() in {"You are hungry.", "You are thirsty."} for line in lines):
+            if prompt:
+                self.memory.session.last_prompt = prompt
+            self.memory.checkpoint()
+            logger.info("Ignored bootstrap hunger/thirst frame %s: lines=%d; no review or KM work added.", raw.observation_id, len(lines))
+            return raw
         if not complete:
             if not command and origin.endswith("_async") and any(line.strip() for line in lines):
                 journal.defer(raw.observation_id, "Incomplete unsolicited frame; interpretation is indeterminate")
