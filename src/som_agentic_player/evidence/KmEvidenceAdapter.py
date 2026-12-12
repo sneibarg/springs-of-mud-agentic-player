@@ -4,7 +4,7 @@ from som_agentic_player.memory.CommandList import CommandList
 from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.EvidenceProjection import EvidenceProjection
 from som_agentic_player.evidence.KmGearEvidence import boolean, required_text, source_forms, state_forms
-from som_agentic_player.km.KmSyntax import command_frame, frame, km_string, now_has, player_frame, seq, token
+from som_agentic_player.km.KmSyntax import command_frame, frame, goal_view_frame, km_string, now_has, player_frame, seq, token
 
 
 class KmEvidenceAdapter:
@@ -248,7 +248,7 @@ class KmEvidenceAdapter:
                 if fresh:
                     pairs.append(("som-outlook", token(outlook)))
                 forms.append(now_has(subject, pairs))
-            projection = frame(self.player_name, "reading-view", record.observation_id)
+            projection = goal_view_frame(self.player_name, "reading", record.observation_id)
             forms.append(now_has(projection, [("instance-of", "Som-Goal-View"), ("som-reading", seq(readings))]))
         if record.kind == "consider" and "beings" not in payload:
             missing.append("Consider evidence lacks its captured tactical context")

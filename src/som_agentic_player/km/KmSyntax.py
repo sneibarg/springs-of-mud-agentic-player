@@ -40,7 +40,19 @@ def command_frame(player: str, name: str, observation_id: str | None = None) -> 
 
 
 def request_frame(request, role: str) -> str:
+    if role in {"View", "AreaView"}:
+        return goal_view_frame(request.player_name, request.kind + "-" + role, json.dumps([request.session_id, request.request_id], ensure_ascii=True, separators=(",", ":")))
     return frame(request.player_name, "request", f"{request.session_id}:{request.kind}:{request.request_id}:{role}")
+
+
+def goal_view_frame(player: str, purpose: str, identifier: str) -> str:
+    player = player_frame(player)[1:]
+    if not isinstance(purpose, str) or not purpose or not isinstance(identifier, str) or not identifier:
+        raise ValueError("A goal view requires a purpose and identity")
+    readable = "".join(chr(value) if 48 <= value <= 57 or 65 <= value <= 90 or 97 <= value <= 122 or value == 45 else f"_{value:02x}" for value in purpose.encode("utf-8"))
+    scope = json.dumps([player, purpose, identifier], ensure_ascii=True, separators=(",", ":"))
+    suffix = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:24]
+    return f"*som-goal-view-{player}-{readable}--{suffix}"
 
 
 def token(name: str) -> str:

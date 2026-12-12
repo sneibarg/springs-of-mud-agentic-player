@@ -1,4 +1,5 @@
 from dataclasses import asdict
+import logging
 
 from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.observe.HelpReader import parse_command_names, parse_help
@@ -9,6 +10,7 @@ from som_agentic_player.observe.GameEventObservation import GameEventObservation
 from som_agentic_player.observe.OutputFrame import OutputFrame
 
 _DIRECTIONS = {"north", "south", "east", "west", "up", "down"}
+logger = logging.getLogger(__name__)
 
 
 class ObservationPipeline:
@@ -41,6 +43,12 @@ class ObservationPipeline:
         raw = journal.append("server_response", origin=origin, command=command, lines=lines, source_ids=source_ids, payload={"prompt": prompt, "complete": complete})
         if not complete:
             self.memory.checkpoint()
+            return raw
+        if not command and self.memory.session.pending_action is None and all(not line.strip() or match_output("background", line.strip()) is not None for line in lines):
+            if prompt:
+                self.memory.session.last_prompt = prompt
+            self.memory.checkpoint()
+            logger.info("Retained unsolicited background/prompt frame as local raw evidence: origin=%s lines=%d; no KM handoff work added.", origin, len(lines))
             return raw
         frame = OutputFrame(lines)
         if prompt:
