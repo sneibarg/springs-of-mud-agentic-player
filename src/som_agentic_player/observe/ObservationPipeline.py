@@ -69,7 +69,15 @@ class ObservationPipeline:
                 self.knowledge.remember_player(player)
             kind = "players"
             payload = {"players": [asdict(player) for player in players]}
-        if command not in {"login", "commands", "help", "who"} and not command.startswith("help "):
+        elif command == "areas":
+            areas = parse_areas(lines)
+            for area in areas:
+                self.knowledge.remember_area(area)
+            if not areas:
+                self.memory.session.areas_unread = True
+            kind = "listed_areas"
+            payload = {"areas": [asdict(area) for area in areas]}
+        if command not in {"login", "commands", "help", "who", "areas"} and not command.startswith("help "):
             events = GameEventObservation(self.memory, self.knowledge)
             evaluated = events.evaluate(lines, frame=frame, command=command)
             # Unknown text is retained for command parsers; quoted speech never becomes feedback.
@@ -85,9 +93,6 @@ class ObservationPipeline:
             self._observe_room(lines, allow_partial=True)
             self.memory.session.room.current = False
             self.memory.session.room.presence_complete = False
-        if command == "areas":
-            kind = "listed_areas"
-            payload = {"areas": [asdict(area) for area in parse_areas(lines)]}
         if kind == "observation" and (command == "look" or any(match_output("exit_header", line.strip()) is not None for line in lines)):
             kind = "room"
             visit = self.memory.session.room

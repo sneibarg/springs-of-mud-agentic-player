@@ -30,6 +30,9 @@ class GameEventObservation:
             event = {"index": index, "kind": "room_output" if snapshot else "unclassified", "text": line}
             if not text:
                 event["kind"] = "blank"
+            elif snapshot and line.startswith("    "):
+                # Room objects are indented by the server; their descriptions can contain action verbs.
+                event["kind"] = "room_output"
             elif command.startswith("consider ") and any(name.startswith("consider_") for name in frame.matches[index]):
                 event["kind"] = "command_output"
             elif not snapshot and (speech := frame.matches[index].get("named_speech")) is not None and any(player.name.casefold() == speech["actor"].casefold() for player in self.knowledge.players.values()):

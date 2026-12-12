@@ -47,7 +47,14 @@ class BootstrapExchange:
     def _unsolicited(self, frame: PromptFrame) -> None:
         self._guard()
         logger.info("Bootstrap retained unsolicited frame: complete=%s lines=%d prompt=%r preview=%r.", frame.complete, len(frame.lines), frame.prompt, [line[:200] for line in frame.lines[:3]])
-        if frame.complete:
+        notice = all(not line.strip() or match_output("background", line.strip()) is not None for line in frame.lines)
+        if frame.complete and notice:
+            session = self.observations.memory.session
+            session.evidence.append("server_response", origin=self.origin + "_async", lines=frame.lines, payload={"complete": True, "prompt": frame.prompt, "background_notification": True})
+            session.last_prompt = frame.prompt
+            self.observations.memory.checkpoint()
+            logger.info("Bootstrap kept the background notification as local raw evidence; no KM handoff work was added.")
+        elif frame.complete:
             self.observations.feed(list(frame.lines), "", origin=self.origin + "_async", prompt=frame.prompt)
         else:
             # Preserve the raw notification without inventing a closing prompt,

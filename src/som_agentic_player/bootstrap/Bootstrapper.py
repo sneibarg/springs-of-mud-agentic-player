@@ -12,6 +12,8 @@ from som_agentic_player.channel.CommandChannel import CommandChannel
 from som_agentic_player.bootstrap.CommandLesson import CommandLesson
 from som_agentic_player.bootstrap.HelpLesson import HelpLesson
 from som_agentic_player.observe.HelpReader import parse_command_names, parse_help
+from som_agentic_player.observe.WorldReader import parse_room
+from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.bootstrap.BootstrapCompletion import BootstrapCompletion
 from som_agentic_player.bootstrap.BootstrapLogging import enable_console_logging
@@ -95,7 +97,7 @@ class Bootstrapper:
                 self._learn_command_knowledge()
                 self._publish_commands()
             help_records = [record for record in self.memory.session.evidence.records if record.observation_id in progress.required_ids and record.kind == "help"]
-            progress.stages["help"] = bool(help_records) and all(record.payload["raw"].strip() for record in help_records)
+            progress.stages["help"] = bool(help_records)
             self._notify_progress()
             logger.info("Reading areas, players, and the current room.")
             self._receive(self._exchange("areas"), "areas")
@@ -103,7 +105,7 @@ class Bootstrapper:
             self._receive(self._exchange("who"), "who")
             self._notify_progress()
             look_lines = self._exchange("look")
-            self._observe_room(look_lines)
+            look_lines = self._observe_room(look_lines)
             if not self._defer:
                 self._send_room_prompts(look_lines)
             progress.finish_collection()
@@ -127,8 +129,8 @@ class Bootstrapper:
         logger.info("Bootstrap reply to %r: lines=%d prompt=%r preview=%r.", command, len(lines), getattr(self.channel, "last_prompt", ""), [line[:200] for line in lines[:3]])
         return lines
 
-    def _receive(self, lines: list[str], command: str, *, complete: bool = True):
-        record = self.observations.receive(lines, command, origin="bootstrap", prompt=getattr(self.channel, "last_prompt", ""), allow_partial_room=True, complete=complete)
+    def _receive(self, lines: list[str], command: str, *, complete: bool = True, source_ids=()):
+        record = self.observations.receive(lines, command, origin="bootstrap", prompt=getattr(self.channel, "last_prompt", ""), allow_partial_room=True, complete=complete, source_ids=source_ids)
         if command == "commands":
             logger.info("Bootstrap parsed %d available commands: %s.", len(record.payload.get("available", [])), record.payload.get("available", []))
         progress = self.memory.session.bootstrap
@@ -219,8 +221,11 @@ class Bootstrapper:
             needs_category = current is None or not current.category.strip()
             lines = self._exchange(f"help {name}")
             source = self._receive(lines, f"help {name}")
-            if self._defer:
-                lessons.append(HelpLesson(command=name, prompt={}, response=""))
+            empty_page = not any(line.strip() for line in lines)
+            if self._defer or empty_page:
+                if empty_page:
+                    logger.warning("Server returned an empty help page for %s followed by a playing prompt; retaining missing help without a model request.", name)
+                lessons.append(HelpLesson(command=name, prompt={}, response="", error="Server returned an empty help page" if empty_page else ""))
                 if on_lesson is not None:
                     on_lesson(lessons[-1])
                 continue
@@ -330,10 +335,26 @@ class Bootstrapper:
         record = self._receive(self._exchange("commands"), "commands")
         return record.payload["available"]
 
-    def _observe_room(self, lines: list[str]) -> None:
-        self._room_evidence = self._receive(lines, "look")
+    def _observe_room(self, lines: list[str]) -> list[str]:
+        sources = ()
+        observation = parse_room(lines, list(self.knowledge.players.values()))
+        if observation.room.name and not observation.complete and self.memory.session.command_available("exits"):
+            logger.info("Look omitted its exits section; requesting the observed exits command.")
+            journal = self.memory.session.evidence
+            look = journal.append("server_response", origin="bootstrap", command="look", lines=lines, payload={"complete": True, "prompt": self.channel.last_prompt})
+            room_revision = (self.memory.session.room.room_id, self.memory.session.room.revision)
+            exits_lines = self._exchange("exits")
+            exits = journal.append("server_response", origin="bootstrap", command="exits", lines=exits_lines, payload={"complete": True, "prompt": self.channel.last_prompt})
+            sources = (look.observation_id, exits.observation_id)
+            exit_rows = any(line.strip().split()[0].lower() in {"north", "east", "south", "west", "up", "down"} for line in exits_lines if line.strip()) or any(line.strip().lower() in {"none", "none.", "[none]", "[exits: none]"} for line in exits_lines)
+            if exit_rows and any(match_output("exit_header", line.strip()) is not None for line in exits_lines) and room_revision == (self.memory.session.room.room_id, self.memory.session.room.revision):
+                lines = lines + exits_lines
+            else:
+                logger.warning("Separate exits reply could not complete the captured room observation.")
+        self._room_evidence = self._receive(lines, "look", source_ids=sources)
         if not self._room_evidence.payload.get("complete"):
             logger.warning("Bootstrap look is incomplete; full server reply: %r", lines)
+        return lines
 
     def _send_room_prompts(self, lines: list[str]) -> None:
         """Send the printed room as the user text of the room prompts."""

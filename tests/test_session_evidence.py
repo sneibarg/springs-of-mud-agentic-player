@@ -276,7 +276,7 @@ class TestSessionEvidence(unittest.TestCase):
         self.assertEqual(memory.session.bootstrap.status, "not_started")
 
     def test_missing_required_pages_remain_incomplete(self):
-        for command in ("commands", "help look", "areas", "who"):
+        for command in ("commands", "areas", "who"):
             with self.subTest(command=command):
                 bootstrap, _client = _bootstrap(replies={command: []})
                 bootstrap.bootstrap()

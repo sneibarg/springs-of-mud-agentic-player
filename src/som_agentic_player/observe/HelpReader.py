@@ -51,5 +51,5 @@ def parse_help(command: str, lines: list[str]) -> HelpTopic:
     raw = "\n".join(lines)
     body = [line.strip() for line in lines if line.strip() and not is_prompt(line)]
     if not body or body[0].lower().startswith(_NO_HELP):
-        return HelpTopic(command=command, keyword="", text="", raw=raw)
+        return HelpTopic(command=command, keyword="", text="", raw=raw, missing=True)
     return HelpTopic(command=command, keyword=body[0], text="\n".join(body[1:]).strip(), raw=raw)
