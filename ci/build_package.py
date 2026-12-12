@@ -14,17 +14,14 @@ from packaging.version import Version
 from ci.artifacts import MANIFEST, OUTPUT, ROOT, digest
 
 
-def package_version(base: str, *, tag: str = "", build_number: str = "") -> str:
+def package_version(base: str, *, tag: str = "") -> str:
+    """The committed final version, such as 0.1.0. A tag must be exactly v<version>."""
     version = Version(base)
     if version.is_prerelease or version.is_postrelease or version.local is not None:
         raise ValueError("The committed project version must be a final release version")
-    if tag:
-        if tag != f"v{version}":
-            raise ValueError("Release tag must exactly match v<project.version> in pyproject.toml")
-        return str(version)
-    if not re.fullmatch(r"[1-9][0-9]*", build_number):
-        raise ValueError("Development builds require a positive Jenkins BUILD_NUMBER")
-    return f"{version}.dev{build_number}"
+    if tag and tag != f"v{version}":
+        raise ValueError("Release tag must exactly match v<project.version> in pyproject.toml")
+    return str(version)
 
 
 def versioned_project(text: str, version: str) -> str:
@@ -55,10 +52,9 @@ def stage_source(destination: Path, version: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build versioned distributions from an isolated source copy.")
     parser.add_argument("--tag", default=os.environ.get("TAG_NAME", ""))
-    parser.add_argument("--build-number", default=os.environ.get("BUILD_NUMBER", ""))
     args = parser.parse_args()
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    version = package_version(project["project"]["version"], tag=args.tag, build_number=args.build_number)
+    version = package_version(project["project"]["version"], tag=args.tag)
     allowed = (ROOT / "build" / "ci").resolve()
     target = OUTPUT.resolve()
     if not target.is_relative_to(allowed) or target == allowed or not target.is_relative_to(ROOT.resolve()):

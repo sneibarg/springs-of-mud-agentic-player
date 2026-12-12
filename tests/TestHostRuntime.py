@@ -9,6 +9,7 @@ from som_agentic_player import Agent, AgentConfig, AgentRegistry, AgentRuntime, 
 from som_agentic_player.net.rest.KmClient import KmError
 from som_agentic_player.net.rest.KmSaveResult import KmSaveResult
 from tests.test_evidence_handoff import _Player
+from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
 
 
 MODULE = "som_agentic_player.runtime.RuntimeSession."
@@ -67,6 +68,26 @@ class TestHostRuntime(unittest.TestCase):
         runtime.start().result(timeout=2)
         runtime.bootstrap().result(timeout=3)
         return runtime
+
+    def test_evidence_commands_execute_on_the_runtime_worker_and_leave_mode_unchanged(self):
+        runtime = self._runtime()
+        runtime.start().result(timeout=2)
+        threads = []
+        original = EvidenceReviewControl.handle
+
+        def handle(control, argument):
+            threads.append(threading.current_thread())
+            return original(control, argument)
+
+        with patch.object(EvidenceReviewControl, "handle", autospec=True, side_effect=handle):
+            result = runtime.submit("evidence review").result(timeout=2)
+            self.assertIn('"pending_review": 0', result.message)
+            result = runtime.submit("evidence discard all").result(timeout=2)
+            self.assertIn("No matching", result.message)
+        self.assertEqual(len(threads), 2)
+        self.assertIs(threads[0], threads[1])
+        self.assertIsNot(threads[0], threading.current_thread())
+        self.assertEqual(runtime.status().mode, "idle")
 
     def test_adopts_existing_login_without_connecting_or_logging_on_again(self):
         runtime = self._runtime()

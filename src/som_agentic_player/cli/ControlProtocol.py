@@ -1,4 +1,5 @@
 from typing import Optional
+import re
 
 
 # The control thread and the CLI both accept only these shapes.
@@ -40,6 +41,20 @@ def accepted_command(line: str) -> Optional[str]:
         return "logon " + " ".join(args) if args else None
     if verb == "memory":
         return "memory" if not args else None
+    if verb == "evidence":
+        if not args or args[0].lower() not in {"review", "discard"}:
+            return None
+        action = args[0].lower()
+        if action == "review" and len(args) == 1:
+            return "evidence review"
+        if len(args) != 2:
+            return None
+        selector = args[1]
+        if action == "discard" and selector.lower() == "all":
+            return "evidence discard all"
+        if re.fullmatch(r"[A-Za-z0-9_-]+:[1-9][0-9]*", selector) or action == "review" and selector.isascii() and selector.isdecimal():
+            return f"evidence {action} {selector}"
+        return None
     if verb == "output":
         return _output_command(args)
     return None

@@ -37,6 +37,8 @@ class BootstrapProgress:
     def update_handoff(self, journal, blocked: dict[str, str]) -> None:
         if self.status not in {"awaiting_acceptance", "blocked"}:
             return
+        review = {identifier: ("Discarded by operator; " if identifier in journal.review.discarded_ids else "Awaiting operator review; ") + reason for identifier, reason in journal.review.reasons.items()}
+        blocked = {**blocked, **review}
         missing = [identifier for identifier in self.required_ids if identifier not in journal.accepted_ids and identifier in blocked]
         if missing:
             kinds = {record.observation_id: record.kind for record in journal.records}

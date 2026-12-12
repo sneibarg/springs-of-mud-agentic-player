@@ -294,7 +294,7 @@ class GameplayEngine:
             return False
 
     def maintain(self, *, reason: str = "periodic"):
-        if reason != "shutdown" and self.handoff is not None and (self.memory.session.evidence.pending() or any(session.recovery_pending for session in self.memory.prior_sessions)) and self._authorized():
+        if reason != "shutdown" and self.handoff is not None and (self.memory.session.evidence.pending() or self.memory.session.evidence.review.active_ids() or any(session.recovery_pending for session in self.memory.prior_sessions)) and self._authorized():
             self.keepalive.tick()
         return self.handoff.tick(reason=reason) if self.handoff is not None else None
 

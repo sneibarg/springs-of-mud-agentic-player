@@ -6,6 +6,7 @@ from typing import Callable, Optional
 
 from som_agentic_player.cli.ControlProtocol import UNKNOWN_COMMAND, accepted_command
 from som_agentic_player.control.GameplayOutput import GameplayOutput
+from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.AccountSession import AccountSession
 
@@ -41,7 +42,7 @@ class PlayerControl:
     CONNECT = "connect"
     LIST = "list"
     LOGON = "logon"
-    GREETING = "Idle. Commands: idle, play, explore, bootstrap, memory, output, connect, list, logon."
+    GREETING = "Idle. Commands: idle, play, explore, bootstrap, memory, evidence review [id|offset], evidence discard <id|all>, output, connect, list, logon."
     EXPLORE_OFF = "Explore off."
     EXPLORE_ON = "Explore on. Risk cautious."
     IDLE_REPLY = "Idle."
@@ -162,6 +163,8 @@ class PlayerControl:
             return self._request_bootstrap()
         if command == self.MEMORY:
             return self._dump_memory(argument)
+        if command == "evidence":
+            return EvidenceReviewControl(self.memory).handle(argument)
         if command == self.OUTPUT:
             return self._output(argument)
         if command == self.CONNECT:

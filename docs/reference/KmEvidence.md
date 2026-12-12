@@ -5,8 +5,8 @@ KmEvidenceAdapter produces deterministic, player-scoped EvidenceMapping plans fr
 | Status | Meaning |
 | --- | --- |
 | mapped | All selected facts have supported expressions. Acknowledgment still requires successful submission. |
-| partial | Some expressions are supported, but required fields remain unmapped. The record stays pending. |
-| unsupported | No safe supported plan exists. Keep the record pending and its reason visible. |
+| partial | Some expressions are supported, but required fields remain unmapped. The record enters operator review. |
+| unsupported | No safe supported plan exists. Move the record to operator review with its reason visible. |
 | local | Provenance/diagnostic data is outside the transfer selection. |
 
 ## Deterministic prefixes and identity
@@ -39,7 +39,7 @@ The ordinary text parsers still lack stable gear-state/source identity producers
 
 ## Retained gaps and recovery
 
-Roster evidence has no agreed roster index; generic score/progress and combat offload fields are not historical mobile facts. Applied room-item enrichment lacks a full gear/observation mapping. Unsupported records remain pending and block dependent questions, including during historical replay. No pre-KM memory/knowledge snapshots or collection adapters are used as a fallback.
+Roster evidence has no agreed roster index; generic score/progress and combat offload fields are not historical mobile facts. Applied room-item enrichment lacks a full gear/observation mapping. Unsupported records enter operator review and gate dependent questions until discarded, including during historical replay. No pre-KM memory/knowledge snapshots or collection adapters are used as a fallback.
 
 See [Evidence Handoff](EvidenceHandoff.md), [Inference Requests](InferenceRequests.md), and [Runtime Persistence](RuntimePersistence.md) for authentication, retries, freshness, export, and recovery. Tests exercise deterministic mapping and actual local KM semantics without editing companion repositories.
 

@@ -42,13 +42,17 @@ class ObservationPipeline:
         origin_room_id = self.memory.session.room.movement_origin_id
         raw = journal.append("server_response", origin=origin, command=command, lines=lines, source_ids=source_ids, payload={"prompt": prompt, "complete": complete})
         if not complete:
+            if not command and origin.endswith("_async") and any(line.strip() for line in lines):
+                journal.defer(raw.observation_id, "Incomplete unsolicited frame; interpretation is indeterminate")
             self.memory.checkpoint()
             return raw
         if not command and self.memory.session.pending_action is None and all(not line.strip() or match_output("background", line.strip()) is not None for line in lines):
+            if any(line.strip() for line in lines):
+                journal.defer(raw.observation_id, "Unsolicited background notification; no determinate KM facts")
             if prompt:
                 self.memory.session.last_prompt = prompt
             self.memory.checkpoint()
-            logger.info("Retained unsolicited background/prompt frame as local raw evidence: origin=%s lines=%d; no KM handoff work added.", origin, len(lines))
+            logger.info("Retained unsolicited background/prompt frame: evidence=%s origin=%s lines=%d review=%s; no KM handoff work added.", raw.observation_id, origin, len(lines), raw.observation_id in journal.review.reasons)
             return raw
         frame = OutputFrame(lines)
         if prompt:
@@ -132,6 +136,9 @@ class ObservationPipeline:
         payload["events"] = evaluated
         payload["matches"] = frame.to_review()
         record = journal.append(kind, origin=origin, command=command, source_ids=(raw.observation_id,), payload=payload, transferable=kind not in {"login", "help_index"})
+        if kind == "observation" and not command and any(event.get("kind") == "unclassified" for event in payload.get("events", [])):
+            journal.defer(record.observation_id, "Indeterminate server output: unclassified frame text")
+            logger.info("Moved indeterminate evidence %s to operator review.", record.observation_id)
         progress = self.memory.session.bootstrap
         if origin == "bootstrap" and progress.status == "collecting" and record.transferable:
             progress.require(record.observation_id)

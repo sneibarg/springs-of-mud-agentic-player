@@ -164,7 +164,8 @@ class TestEvidenceHandoff(unittest.TestCase):
             for tick in range(250):
                 self.clock.now += 0.25
                 result = self.handoff.tick()
-                self.assertEqual((result.status, result.expressions, result.accepted, result.pending), ("blocked", 0, 0, 53))
+                self.assertEqual((result.status, result.expressions, result.accepted, result.pending), ("blocked", 0, 0, 0))
+                self.assertEqual(len(journal.review.active_ids()), 53)
             planner.assert_not_called()
             log.info.assert_not_called()
         self.assertEqual(journal.accepted_ids, accepted)

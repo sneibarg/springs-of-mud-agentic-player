@@ -50,10 +50,12 @@ class BootstrapExchange:
         notice = all(not line.strip() or match_output("background", line.strip()) is not None for line in frame.lines)
         if frame.complete and notice:
             session = self.observations.memory.session
-            session.evidence.append("server_response", origin=self.origin + "_async", lines=frame.lines, payload={"complete": True, "prompt": frame.prompt, "background_notification": True})
+            raw = session.evidence.append("server_response", origin=self.origin + "_async", lines=frame.lines, payload={"complete": True, "prompt": frame.prompt, "background_notification": True})
+            if any(line.strip() for line in frame.lines):
+                session.evidence.defer(raw.observation_id, "Unsolicited background notification; no determinate KM facts")
             session.last_prompt = frame.prompt
             self.observations.memory.checkpoint()
-            logger.info("Bootstrap kept the background notification as local raw evidence; no KM handoff work was added.")
+            logger.info("Bootstrap retained background evidence %s for operator review; no KM handoff work was added.", raw.observation_id)
         elif frame.complete:
             self.observations.feed(list(frame.lines), "", origin=self.origin + "_async", prompt=frame.prompt)
         else:

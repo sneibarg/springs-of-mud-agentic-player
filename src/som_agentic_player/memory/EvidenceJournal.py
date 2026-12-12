@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from som_agentic_player.memory.SessionEvidence import SessionEvidence
+from som_agentic_player.memory.EvidenceReviewQueue import EvidenceReviewQueue
 from som_agentic_player.util.SharedUtil import SharedUtil
 
 
@@ -14,6 +15,7 @@ class EvidenceJournal:
     stream_id: str = ""
     records: list[SessionEvidence] = field(default_factory=list)
     accepted_ids: set[str] = field(default_factory=set)
+    review: EvidenceReviewQueue = field(default_factory=EvidenceReviewQueue)
 
     def append(self, kind: str, *, origin: str, source: str = "server", command: str = "", lines=(), source_ids=(), payload: dict | None = None, transferable: bool = False) -> SessionEvidence:
         source_ids = tuple(source_ids)
@@ -29,17 +31,24 @@ class EvidenceJournal:
         return record
 
     def pending(self) -> list[SessionEvidence]:
-        return [record for record in self.records if record.transferable and record.observation_id not in self.accepted_ids]
+        return [record for record in self.records if record.transferable and record.observation_id not in self.accepted_ids and record.observation_id not in self.review.reasons]
+
+    def defer(self, identifier: str, reason: str) -> None:
+        if identifier not in {record.observation_id for record in self.records} or identifier in self.accepted_ids:
+            raise ValueError("Only retained, unaccepted evidence can enter review")
+        self.review.add(identifier, reason)
 
     def acknowledge(self, identifiers) -> None:
         """Called only after every required mapping for these records has succeeded."""
         selected = set(identifiers)
         if not selected <= {record.observation_id for record in self.records if record.transferable}:
             raise ValueError("Cannot acknowledge local-only evidence or evidence from another journal")
+        if selected & self.review.reasons.keys():
+            raise ValueError("Review or discarded evidence is not KM acceptance")
         self.accepted_ids.update(selected)
 
     def to_review(self) -> dict:
-        return {"stream_id": self.stream_id, "records": [record.to_review() for record in self.records], "accepted_ids": sorted(self.accepted_ids)}
+        return {"stream_id": self.stream_id, "records": [record.to_review() for record in self.records], "accepted_ids": sorted(self.accepted_ids), "review": self.review.to_review()}
 
     @classmethod
     def from_json(cls, data: dict) -> "EvidenceJournal":
@@ -48,4 +57,8 @@ class EvidenceJournal:
         if any(record.sequence != index or record.observation_id != f"{journal.stream_id}:{index}" for index, record in enumerate(journal.records, 1)):
             raise ValueError("Invalid evidence ordering or stream identity")
         journal.acknowledge(data.get("accepted_ids", []))
+        queue = EvidenceReviewQueue.from_json(data.get("review", {}))
+        for identifier, reason in queue.reasons.items():
+            journal.defer(identifier, reason)
+        journal.review.discard(queue.discarded_ids)
         return journal

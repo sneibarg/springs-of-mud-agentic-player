@@ -109,18 +109,18 @@ class TestCiPackaging(unittest.TestCase):
                 run.assert_not_called()
                 self.assertNotIn("secret", str(output.call_args))
 
-    def test_release_and_development_versions(self):
+    def test_versions_stay_final_release_numbers(self):
         self.assertEqual(package_version("0.1.0", tag="v0.1.0"), "0.1.0")
-        self.assertEqual(package_version("0.1.0", build_number="42"), "0.1.0.dev42")
-        for values in ({"tag": "v0.2.0"}, {"build_number": ""}, {"build_number": "../1"}, {"build_number": "0"}):
-            with self.assertRaises(ValueError):
-                package_version("0.1.0", **values)
+        self.assertEqual(package_version("0.1.0"), "0.1.0")
+        self.assertEqual(package_version("0.1.1"), "0.1.1")
         with self.assertRaises(ValueError):
-            package_version("0.1.0rc1", build_number="1")
+            package_version("0.1.0", tag="v0.2.0")
+        with self.assertRaises(ValueError):
+            package_version("0.1.0rc1")
 
     def test_only_project_version_is_replaced(self):
         original = '[project]\nversion = "0.1.0"\n[tool.example]\nversion = "unchanged"\n'
-        self.assertEqual(versioned_project(original, "0.1.0.dev7"), original.replace('"0.1.0"', '"0.1.0.dev7"'))
+        self.assertEqual(versioned_project(original, "0.1.1"), original.replace('"0.1.0"', '"0.1.1"'))
 
     def test_staging_excludes_host_resources_and_leaves_source_version_unchanged(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -136,7 +136,7 @@ class TestCiPackaging(unittest.TestCase):
             (root / "resources" / "secret.yml").touch()
             staged = Path(directory) / "staged"
             with patch("ci.build_package.ROOT", root):
-                stage_source(staged, "0.1.0.dev7")
+                stage_source(staged, "0.1.1")
             self.assertFalse((staged / "resources").exists())
             self.assertTrue((staged / "src" / "som_agentic_player" / "__init__.py").exists())
             self.assertEqual((root / "pyproject.toml").read_text(encoding="utf-8"), original)

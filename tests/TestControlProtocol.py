@@ -38,7 +38,7 @@ def _imported_roots(path: Path) -> set[str]:
 class TestControlProtocol(unittest.TestCase):
     def test_transport_modules_import_only_the_socket_stack(self):
         src = ROOT / "src" / "som_agentic_player"
-        self.assertEqual(_imported_roots(src / "cli" / "ControlProtocol.py"), {"typing"})
+        self.assertEqual(_imported_roots(src / "cli" / "ControlProtocol.py"), {"typing", "re"})
         self.assertEqual(_imported_roots(src / "cli" / "ControlClient.py"), {"socket", "som_agentic_player"})
         self.assertEqual(_imported_roots(src / "cli" / "__main__.py"), {"argparse", "sys", "som_agentic_player"})
         self.assertEqual(_imported_roots(src / "net" / "local" / "ControlServer.py"), {"socket", "threading", "som_agentic_player"})

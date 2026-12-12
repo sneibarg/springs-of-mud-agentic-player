@@ -72,6 +72,10 @@ class EvidenceHandoff:
             self._error(exc)
             return HandoffResult("identity_mismatch", pending=len(pending))
         now = self.clock()
+        for record in pending:
+            if record.observation_id in self.state.blocked:
+                self.journal.defer(record.observation_id, self.state.blocked[record.observation_id])
+        pending = self.journal.pending()
         if not self.historical:
             self.session.bootstrap.update_handoff(self.journal, self.state.blocked)
         if now < self.retry_at and reason not in {"bootstrap", "idle", "shutdown"}:
@@ -79,10 +83,13 @@ class EvidenceHandoff:
         runnable = [record for record in pending if record.observation_id not in self.state.blocked]
         blocked = len(pending) - len(runnable)
         completion_ready = not self.historical and self.session.bootstrap.ready(self.journal)
+        review_blocked = any(record.transferable and record.observation_id in self.journal.review.reasons and record.observation_id not in self.journal.review.discarded_ids for record in self.journal.records)
+        if not pending and not completion_ready:
+            return HandoffResult("blocked" if review_blocked else "synchronized")
         if pending and not runnable and not completion_ready:
             return HandoffResult("blocked", pending=len(pending))
         if reason == "periodic" and now < self.next_due and len(runnable) < self.policy.pending_limit:
-            return HandoffResult("blocked" if blocked else "pending" if pending else "synchronized", pending=len(pending))
+            return HandoffResult("blocked" if blocked or review_blocked else "pending" if pending else "synchronized", pending=len(pending))
         deadline = now + self.policy.time_budget_s
         logger.info("KM handoff started: reason=%s pending=%d blocked=%d max_expressions=%d time_budget=%.3fs.", reason, len(pending), len(self.state.blocked), self.policy.max_expressions, self.policy.time_budget_s)
         remaining = [self.policy.max_expressions]
@@ -130,21 +137,18 @@ class EvidenceHandoff:
                 logger.info("KM handoff evidence=%s kind=%s status=%s expression=%d/%d.", record.observation_id, record.kind, plan.status, index, len(plan.expressions))
                 if index < 0 or index > len(plan.expressions):
                     raise KmError("Invalid handoff expression receipt")
-                if plan.status not in {"mapped", "partial"} or plan.status == "partial" and not plan.expressions:
+                if plan.status != "mapped":
                     self.state.blocked[record.observation_id] = "; ".join(plan.unmapped) or "No transferable mapping"
-                    logger.warning("Evidence %s remains unsupported: %s", record.observation_id, self.state.blocked[record.observation_id])
+                    self.journal.defer(record.observation_id, self.state.blocked[record.observation_id])
+                    logger.warning("Moved evidence %s to operator review: status=%s reason=%s receipt=%d/%d. Supported work will continue.", record.observation_id, plan.status, self.state.blocked[record.observation_id], index, len(plan.expressions))
                     continue
                 while index < len(plan.expressions):
                     submit(plan.expressions[index])
                     index += 1
                     self.state.next_expression[record.observation_id] = index
                 self.guard()
-                if plan.status == "mapped":
-                    self.journal.acknowledge([record.observation_id])
-                    accepted += 1
-                else:
-                    self.state.blocked[record.observation_id] = "; ".join(plan.unmapped)
-                    logger.warning("Evidence %s remains partially mapped: %s", record.observation_id, self.state.blocked[record.observation_id])
+                self.journal.acknowledge([record.observation_id])
+                accepted += 1
                 self._coverage()
             self._coverage()
             if not self.historical and self.session.bootstrap.ready(self.journal):
@@ -166,8 +170,9 @@ class EvidenceHandoff:
         pending = self.journal.pending()
         continuing = any(record.observation_id not in self.state.blocked for record in pending)
         self.next_due = self.clock() + (0.0 if continuing else self.policy.interval_s)
-        status = "blocked" if any(record.observation_id in self.state.blocked for record in pending) else "pending" if pending else "synchronized"
-        logger.info("KM handoff finished: reason=%s status=%s expressions=%d accepted=%d pending=%d accepted_through=%d elapsed=%.3fs.", reason, status, sent, accepted, len(pending), self.state.accepted_through, self.clock() - now)
+        review_ids = set(self.journal.review.active_ids())
+        status = "blocked" if any(record.transferable and record.observation_id in review_ids for record in self.journal.records) else "pending" if pending else "synchronized"
+        logger.info("KM handoff finished: reason=%s status=%s expressions=%d accepted=%d pending=%d review=%d accepted_through=%d elapsed=%.3fs.", reason, status, sent, accepted, len(pending), len(self.journal.review.active_ids()), self.state.accepted_through, self.clock() - now)
         return HandoffResult(status, sent, accepted, len(pending))
 
     def _coverage(self) -> None:

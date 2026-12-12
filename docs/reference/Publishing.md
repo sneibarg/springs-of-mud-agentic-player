@@ -44,7 +44,7 @@ Configure these optional non-secret environment variables through your Jenkins j
 | `MAVEN_SERVER_ID` | `nexus-releases` | Server entry containing Nexus credentials |
 | `PUBLISH` | `true` | Set to `false` to validate without uploading |
 
-Jenkins supplies `BUILD_NUMBER` and `GIT_BRANCH`. The script also accepts `BRANCH_NAME`, `TAG_NAME` and `CHANGE_ID` for compatible job types. It detects an exact Git tag at HEAD when `TAG_NAME` is absent, so a freestyle job can build a release by checking out the release tag. Ensure the Git checkout fetches tags. Untagged main builds publish development versions; other branches and pull requests validate without publication.
+Jenkins supplies `GIT_BRANCH`. The script also accepts `BRANCH_NAME`, `TAG_NAME` and `CHANGE_ID` for compatible job types. It detects an exact Git tag at HEAD when `TAG_NAME` is absent, so a freestyle job can build a release by checking out the release tag. Ensure the Git checkout fetches tags. Main builds and matching release tags publish the committed version. Other branches and pull requests validate without publication. `BUILD_NUMBER` does not change the version.
 
 The agent needs a POSIX shell, Git, Python **3.11 or newer** with venv/pip, and network access to the package index and Nexus. The installed library still supports Python 3.10+. Windows agents need a shell such as Git Bash and may need `PYTHON_COMMAND=python`.
 
@@ -54,9 +54,9 @@ Add Jenkins post-build actions **Publish JUnit test result report** with `build/
 
 ## Versions
 
-`pyproject.toml` owns the release version. A main build with Jenkins build number 42 and project version `0.1.0` publishes **`0.1.0.dev42`**. A tag named exactly **`v0.1.0`** publishes **`0.1.0`**. Mismatched release tags fail. Packaging stages a temporary source copy; it does not edit or commit the checkout's version.
+`pyproject.toml` owns the release version. A main build of project version `0.1.0` publishes **`0.1.0`**. The next release is the next committed number, such as **`0.1.1`**. A tag must be named exactly **`v0.1.0`** for that version. Mismatched release tags fail. Packaging stages a temporary source copy; it does not edit or commit the checkout's version, and it does not append a `.dev` build number.
 
-After releasing, advance the committed base version before further development builds (for example to `0.1.1`). Keep the main job's build-number sequence when migrating Jenkins jobs to avoid reused development versions. Other branches build development artifacts but do not upload them. An exact tag takes precedence over the branch name, so rebuilding a tagged commit attempts to publish that release again and fails if it already exists.
+Advance the committed version before the next publication (for example from `0.1.0` to `0.1.1`). Other branches build the same committed version but do not upload it. An exact tag takes precedence over the branch name, so rebuilding a tagged commit attempts to publish that release again and fails if it already exists.
 
 ## UI repository consumption
 
@@ -70,7 +70,7 @@ python -m pip install --index-url http://dragon:8089/repository/pypi-all/simple/
 from som_agentic_player import AgentRuntime, HostSession
 ```
 
-The index is the group's **`/simple/`** endpoint. Uploads use the hosted repository root, **without `/simple/`**. Once Nexus uses HTTPS, use its HTTPS URL and omit `--trusted-host`. Prefer the single group index over an additional public index. Pin a development version explicitly, such as `==0.1.0.dev42`, when testing an unreleased integration. Wheels contain library code; host configuration, collection fixtures, checkpoints and credentials remain external.
+The index is the group's **`/simple/`** endpoint. Uploads use the hosted repository root, **without `/simple/`**. Once Nexus uses HTTPS, use its HTTPS URL and omit `--trusted-host`. Prefer the single group index over an additional public index. Pin the release explicitly, such as `==0.1.0` or `==0.1.1`. Wheels contain library code; host configuration, collection fixtures, checkpoints and credentials remain external.
 
 ## Local validation
 
@@ -79,10 +79,10 @@ With a virtual environment active and this checkout as the working directory:
 ```text
 python -m pip install -r ci/requirements.txt .
 python -m ci.run_tests
-python -m ci.build_package --build-number 1
+python -m ci.build_package
 python -m ci.verify_package
 ```
 
-`ci.run_tests --no-sockets` is available only for restricted local environments that prohibit loopback sockets. Jenkins runs the full unit suite. To validate release packaging without publishing, use `python -m ci.build_package --tag v0.1.0` instead of the development build command. Outputs go to `build/ci/artifacts`. For manual uploads, set `TWINE_REPOSITORY_URL` and run `python -m ci.publish_package`; credentials come from Maven settings or explicit Twine environment variables. Add `--check-credentials` to validate credential availability without uploading. Keep credentials out of shell history and source control.
+`ci.run_tests --no-sockets` is available only for restricted local environments that prohibit loopback sockets. Jenkins runs the full unit suite. To validate packaging without publishing, use `python -m ci.build_package` or `python -m ci.build_package --tag v0.1.0`. Both produce version `0.1.0` when that is the committed version. Outputs go to `build/ci/artifacts`. For manual uploads, set `TWINE_REPOSITORY_URL` and run `python -m ci.publish_package`; credentials come from Maven settings or explicit Twine environment variables. Add `--check-credentials` to validate credential availability without uploading. Keep credentials out of shell history and source control.
 
 See Sonatype's [Twine and pip configuration](https://help.sonatype.com/en/configure-pypi-with-nexus.html) for server-specific setup.

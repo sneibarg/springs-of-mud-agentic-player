@@ -10,7 +10,7 @@ Complete room observations replace current membership, exits, auras, and item si
 
 All pre-KM JSON collection import/export, snapshot writers, the memory REST client, and the Memories fixture have been removed. No legacy memory migration is performed. The runtime begins empty or restores a validated KM-era runtime checkpoint. A restart preserves pending work historically while requiring fresh tactical observations; interrupted game commands are never automatically resent.
 
-Supported journal evidence is transferred through EvidenceHandoff. Unsupported records remain pending. Assertion acceptance, a player KM export, and a local checkpoint write are independent outcomes. See [Evidence to KM](KmEvidence.md), [Inference Requests](InferenceRequests.md), and [Runtime Persistence](RuntimePersistence.md).
+Supported journal evidence is transferred through EvidenceHandoff. Unsupported and partial records move to the journal's separate evidence review queue. Review reasons and discarded IDs survive checkpoints; original records and source references remain immutable. Automatic pending selection excludes every review disposition, without marking it accepted. Assertion acceptance, a player KM export, and a local checkpoint write are independent outcomes. See [Evidence to KM](KmEvidence.md), [Inference Requests](InferenceRequests.md), and [Runtime Persistence](RuntimePersistence.md).
 
 ## Numbered room-item targeting
 

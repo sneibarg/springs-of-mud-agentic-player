@@ -59,6 +59,9 @@ class TestBootstrapOutcomes(unittest.TestCase):
         self.assertEqual(restored.bootstrap.status, "blocked")
         self.assertEqual(restored.bootstrap.error, progress.error)
         progress.update_handoff(memory.session.evidence, {})
+        self.assertEqual(progress.status, "blocked")
+        memory.session.evidence.review.reasons.pop(roster.observation_id)
+        progress.update_handoff(memory.session.evidence, {})
         self.assertEqual(progress.status, "awaiting_acceptance")
         self.assertFalse(progress.ready(memory.session.evidence))
 
