@@ -142,7 +142,10 @@ class ObservationPipeline:
             payload["fresh_considers"] = {being.being_id: reading.outlook for being in beings if being.being_id in self.memory.session.room.fresh and (reading := self.memory.consider_for_id(being.being_id)) is not None}
         payload["events"] = evaluated
         payload["matches"] = frame.to_review()
-        record = journal.append(kind, origin=origin, command=command, source_ids=(raw.observation_id,), payload=payload, transferable=kind not in {"login", "help_index"})
+        record = journal.append(kind, origin=origin, command=command, source_ids=(raw.observation_id,), payload=payload, transferable=kind not in {"login", "help_index", "players"})
+        if kind == "players":
+            journal.defer(record.observation_id, "Player roster retained for review pending KM roster support; local player classification remains available")
+            logger.info("Queued roster %s for operator review pending KM roster support; it does not block bootstrap acceptance.", record.observation_id)
         if kind == "observation" and not command and any(event.get("kind") == "unclassified" for event in payload.get("events", [])):
             journal.defer(record.observation_id, "Indeterminate server output: unclassified frame text")
             logger.info("Moved indeterminate evidence %s to operator review.", record.observation_id)
@@ -158,8 +161,12 @@ class ObservationPipeline:
             topic = self.knowledge.help_for(name.partition(" ")[2])
             details["help"] = asdict(topic) if topic is not None else None
         details.update(payload or {})
-        record = self.memory.session.evidence.append("model_enrichment", origin=origin, source="model", command=name, lines=(response,), source_ids=(source_id,), payload=details, transferable=applied)
-        if applied and self.memory.session.bootstrap.status == "collecting" and origin == "bootstrap":
+        transferable = applied and (name in {"categories", "commands"} or name.startswith("help "))
+        record = self.memory.session.evidence.append("model_enrichment", origin=origin, source="model", command=name, lines=(response,), source_ids=(source_id,), payload=details, transferable=transferable)
+        if applied and not transferable:
+            self.memory.session.evidence.defer(record.observation_id, "Optional room interpretation retained locally; it does not establish gear ownership or an assessed opportunity")
+            logger.info("Retained optional room enrichment %s for local review; server room evidence carries the bootstrap acceptance requirement.", record.observation_id)
+        if transferable and self.memory.session.bootstrap.status == "collecting" and origin == "bootstrap":
             self.memory.session.bootstrap.require(record.observation_id)
         self.memory.checkpoint()
         return record

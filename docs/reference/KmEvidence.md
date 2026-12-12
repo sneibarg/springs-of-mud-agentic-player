@@ -39,7 +39,7 @@ The ordinary text parsers still lack stable gear-state/source identity producers
 
 ## Retained gaps and recovery
 
-Roster evidence has no agreed roster index; generic score/progress and combat offload fields are not historical mobile facts. Applied room-item enrichment lacks a full gear/observation mapping. Unsupported records enter operator review and gate dependent questions until discarded, including during historical replay. No pre-KM memory/knowledge snapshots or collection adapters are used as a fallback.
+Roster evidence has no agreed roster index and is retained in the review queue pending KM roster support, while remaining available locally for classification. Applied room-item enrichment is also retained locally for review because it lacks a gear/observation mapping. Neither is selected for new automatic handoff or bootstrap acceptance. Generic score/progress and combat offload fields are not historical mobile facts. Older explicitly transferable records retain their original dispositions and are not falsely acknowledged. Unsupported records enter operator review and gate dependent questions until discarded, including during historical replay. No pre-KM memory/knowledge snapshots or collection adapters are used as a fallback.
 
 See [Evidence Handoff](EvidenceHandoff.md), [Inference Requests](InferenceRequests.md), and [Runtime Persistence](RuntimePersistence.md) for authentication, retries, freshness, export, and recovery. Tests exercise deterministic mapping and actual local KM semantics without editing companion repositories.
 
