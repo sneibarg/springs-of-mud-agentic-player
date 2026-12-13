@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.memory.InferenceRequest import InferenceRequest
 from som_agentic_player.memory.PlayClock import PlayClock
 from som_agentic_player.knowledge.AggressionQuestion import AggressionQuestion
-from som_agentic_player.km.KmSyntax import command_frame, frame, now_has, request_frame, seq
+from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, now_has, request_frame, seq
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
 from som_agentic_player.memory.EvidenceJournal import EvidenceJournal
 from som_agentic_player.knowledge.LevelGoal import LevelGoal
@@ -81,6 +81,12 @@ class TestKmRequestIntegration(unittest.TestCase):
         fresh_command = fresh_commands.append("commands", origin="restore", payload={"available": ["down"]}, transferable=True)
         scenarios.append({"label": "canonical-cleared", "expressions": list(KmEvidenceAdapter(player).plan(fresh_command, fresh_commands).expressions) + command_queries})
         scenarios.append({"label": "situation-snapshot", "expressions": [now_has("*" + player, [("som-bootstrap", "t")]), PlayerSituation.query(player)]})
+        areas = EvidenceJournal(stream_id="readable-areas")
+        area_adapter = KmEvidenceAdapter(player)
+        listed = areas.append("listed_areas", origin="bootstrap", payload={"areas": [{"name": "In the Air", "author": "Romy", "level_range": "1-5"}]}, transferable=True)
+        cleared = areas.append("listed_areas", origin="bootstrap", payload={"areas": [{"name": "In the Air", "level_range": "All"}]}, transferable=True)
+        for label, record in (("readable-area", listed), ("readable-area-cleared", cleared)):
+            scenarios.append({"label": label, "expressions": list(area_adapter.plan(record, areas).expressions) + [PlayerSituation.query(player)]})
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / "requests.json"
             data.write_text(json.dumps({"player": player, "scenarios": scenarios}), encoding="utf-8")
@@ -138,6 +144,13 @@ class TestKmRequestIntegration(unittest.TestCase):
         self.assertIn(room_a, knowledge.situation_frames)
         self.assertIn(mobile, knowledge.situation_frames)
         self.assertIsNone(knowledge.room)
+        for label, author, levels in (("readable-area", "Romy", "1-5"), ("readable-area-cleared", "", "")):
+            exported = answers(label)[-1].text
+            self.assertIn(area_frame(player, "In the Air"), exported)
+            restored = WorldKnowledge()
+            restored.apply_situation(PlayerSituation.from_text(player, exported))
+            self.assertEqual(restored.area_named("In the Air").author, author)
+            self.assertEqual(restored.area_named("In the Air").level_range, levels)
         self.assertEqual(decode.commands(answers("typed-commands"))[1][0].name, "look")
         self.assertEqual(decode.area(answers("typed-area"))[1].name, "Temple")
         self.assertEqual(decode.route(answers("typed-route"))[1].steps[0].direction, "north")

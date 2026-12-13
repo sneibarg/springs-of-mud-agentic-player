@@ -57,6 +57,8 @@ class SituationKnowledge:
             if not name:
                 raise ValueError("Indexed area has no name")
             low, high = frame.scalar("som-level-low"), frame.scalar("som-level-high")
+            low = None if low is not None and low.kind == "nil" else low
+            high = None if high is not None and high.kind == "nil" else high
             bounds = ""
             if low is not None and high is not None:
                 if low.kind != "integer" or high.kind != "integer" or low.value > high.value:

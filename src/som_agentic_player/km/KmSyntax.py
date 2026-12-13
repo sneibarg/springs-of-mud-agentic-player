@@ -39,6 +39,18 @@ def command_frame(player: str, name: str, observation_id: str | None = None) -> 
     return f"*som-known-command-{readable}--{suffix}"
 
 
+def area_frame(player: str, name: str) -> str:
+    """One readable player-owned area, independent of catalog observation revisions."""
+    player = player_frame(player)[1:]
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("An area frame requires a nonempty name")
+    canonical = name.strip().lower()
+    readable = re.sub(r"[^a-z0-9]+", "-", canonical).strip("-")[:80].rstrip("-") or "area"
+    scope = json.dumps([player, canonical], ensure_ascii=True, separators=(",", ":"))
+    suffix = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:24]
+    return f"*som-area-{readable}--{suffix}"
+
+
 def request_frame(request, role: str) -> str:
     if role in {"View", "AreaView"}:
         return goal_view_frame(request.player_name, request.kind + "-" + role, json.dumps([request.session_id, request.request_id], ensure_ascii=True, separators=(",", ":")))

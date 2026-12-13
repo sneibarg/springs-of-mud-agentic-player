@@ -20,8 +20,8 @@ class TestBootstrapAreaRanges(unittest.TestCase):
         self.assertEqual(len(plan.expressions), len(areas) + 1)
         for area, expression in zip(areas, plan.expressions):
             if area["level_range"].lower() in {"all", "none", ""}:
-                self.assertNotIn("som-level-low", expression)
-                self.assertNotIn("som-level-high", expression)
+                self.assertIn("(som-level-low (nil))", expression)
+                self.assertIn("(som-level-high (nil))", expression)
             else:
                 low, high = area["level_range"].replace("-", " ").split()
                 self.assertIn(f"(som-level-low ({low})) (som-level-high ({high}))", expression)

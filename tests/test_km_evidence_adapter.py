@@ -11,7 +11,7 @@ from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.km.KmSyntax import command_frame, frame, km_string, player_frame, seq, token, unwrap
+from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, km_string, player_frame, seq, token, unwrap
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
@@ -115,7 +115,7 @@ class TestKmEvidenceAdapter(unittest.TestCase):
     def test_uninterpreted_area_ranges_are_partial_and_do_not_invent_levels(self):
         record = _record(self.journal, "listed_areas", {"areas": [{"name": "Immortal", "level_range": "IMP"}]})
         self.assertEqual(self.plan(record).status, "partial")
-        self.assertNotIn("som-level-low", self.text(record))
+        self.assertIn("(som-level-low (nil))", self.text(record))
 
     def test_room_ids_not_names_define_identity_and_empty_exits_replace(self):
         first = _room_record(self.journal)
@@ -195,7 +195,7 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         broken = _record(self.journal, "listed_areas", {"areas": [{"name": "Bad", "level_range": "5-1"}]})
         self.assertEqual(self.plan(broken).status, "unsupported")
         good = _record(self.journal, "listed_areas", {"areas": [{"name": "Good"}]})
-        self.assertNotIn(frame(self.adapter.player_name, "area", broken.observation_id + ":bad"), self.text(good))
+        self.assertNotIn(area_frame(self.adapter.player_name, "Bad"), self.text(good))
 
     def test_source_validation_rejects_model_output_attributed_to_unrelated_evidence(self):
         source = _record(self.journal, "players", {"players": []})

@@ -4,7 +4,7 @@ from som_agentic_player.memory.CommandList import CommandList
 from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.EvidenceProjection import EvidenceProjection
 from som_agentic_player.evidence.KmGearEvidence import boolean, required_text, source_forms, state_forms
-from som_agentic_player.km.KmSyntax import command_frame, frame, goal_view_frame, km_string, now_has, player_frame, seq, token
+from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, goal_view_frame, km_string, now_has, player_frame, seq, token
 
 
 class KmEvidenceAdapter:
@@ -151,13 +151,13 @@ class KmEvidenceAdapter:
         current = {}
         for area in record.payload["areas"]:
             name = required_text(area, "name")
-            subject = frame(self.player_name, "area", record.observation_id + ":" + name.strip().lower())
+            subject = area_frame(self.player_name, name)
             current[name.strip().lower()] = subject
             pairs = [("instance-of", "Som-Area"), ("som-area-name", km_string(name))]
-            if area.get("author"):
-                if not isinstance(area["author"], str):
-                    raise ValueError("An area author must be text")
-                pairs.append(("som-area-author", km_string(area["author"])))
+            author = area.get("author")
+            if author and not isinstance(author, str):
+                raise ValueError("An area author must be text")
+            pairs.append(("som-area-author", km_string(author) if author else "nil"))
             levels = area.get("level_range", "")
             match = re.fullmatch(r"\s*(\d+)(?:\s*[-–]\s*|\s+)(\d+)\s*", levels) if levels else None
             if match:
@@ -167,6 +167,8 @@ class KmEvidenceAdapter:
                 pairs.extend([("som-level-low", str(low)), ("som-level-high", str(high))])
             elif levels and levels.strip().lower() not in {"all", "none"}:
                 missing.append(f"Unmapped area level range: {levels}")
+            if not match:
+                pairs.extend([("som-level-low", "nil"), ("som-level-high", "nil")])
             # Listing an area never asserts som-explored, including on later refresh.
             forms.append(now_has(subject, pairs))
         state["areas"] = current
