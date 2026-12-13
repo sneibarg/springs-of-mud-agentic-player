@@ -95,6 +95,29 @@ class TestEvidenceReview(unittest.TestCase):
         detail = json.loads(control.handle("evidence review " + record.observation_id))
         self.assertEqual(detail["evidence"]["lines"], ["x" * 300])
 
+    def test_legacy_room_review_omits_unrelated_help_without_mutating_checkpoint_evidence(self):
+        memory = WorkingMemory()
+        journal = memory.session.evidence
+        raw = journal.append("server_response", origin="bootstrap", command="look", lines=["Temple", "A marble altar.", "[Exits: south]"])
+        room = journal.append("room", origin="bootstrap", command="look", source_ids=[raw.observation_id], payload={"room": {"name": "Temple", "description": "A marble altar."}})
+        commands = [{"name": f"command{index}", "help_text": "Large unrelated help " * 100} for index in range(250)]
+        response = json.dumps({"name": "Temple", "items": [], "beings": []})
+        record = journal.append("model_enrichment", origin="bootstrap", source="model", command="look", lines=[response], source_ids=[room.observation_id], payload={"applied": True, "commands": commands, "items": []})
+        journal.defer(record.observation_id, "Optional room interpretation")
+        restored = WorkingMemory.from_json(json.loads(json.dumps(memory.to_review())))
+        control = PlayerControl(memory=restored)
+        reply = control.handle("evidence review " + record.observation_id)
+        detail = json.loads(reply)
+        self.assertLess(len(reply), 8000)
+        self.assertNotIn("commands", detail["evidence"]["payload"])
+        self.assertEqual(detail["evidence"]["omitted_payload_fields"], {"commands": 250})
+        self.assertEqual(detail["evidence"]["payload"]["applied_fields"], ["items"])
+        self.assertEqual(detail["frame_lines"], [response])
+        self.assertEqual(detail["sources"][0]["payload"], room.payload)
+        self.assertEqual(detail["sources"][1]["lines"], list(raw.lines))
+        self.assertEqual(restored.session.evidence.records[-1].payload["commands"], commands)
+        self.assertEqual(record.payload["commands"], commands)
+
     def test_discard_of_required_evidence_does_not_publish_completion(self):
         memory = WorkingMemory()
         progress = memory.session.bootstrap

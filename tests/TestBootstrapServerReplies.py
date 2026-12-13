@@ -6,6 +6,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.bootstrap.BootstrapExchange import BootstrapExchange
+from som_agentic_player.control.PlayerControl import PlayerControl
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
 from tests.test_bootstrapper import _Model
 from tests.test_session_evidence import _bootstrap
@@ -17,6 +18,36 @@ _PROMPT = "<188hp 115m 142mv>"
 
 
 class TestBootstrapServerReplies(unittest.TestCase):
+    def test_look_review_preserves_room_details_without_copying_the_help_catalog(self):
+        response = json.dumps({"name": "Invented room", "description": "Invented description", "exits": ["north"], "items": [{"name": "pit", "line": "A pit for sacrifices is in front of the altar.", "source": "object"}], "beings": [{"name": "Fizban the Fabulous", "kind": "npc"}]})
+        bootstrap, client = _bootstrap(defer=False, model=_Model(lambda body: response))
+        for index in range(250):
+            bootstrap.knowledge.remember_command(f"command{index}", help_text="Long unrelated help. " * 100)
+        bootstrap._receive(["[60 Human IMP] Fizban the Fabulous", "Players found: 1"], "who")
+        lines = _LOOK + _EXITS
+        bootstrap._observe_room(lines)
+        source = bootstrap._room_evidence
+        bootstrap._send_room_prompts(lines, names=("look",))
+        record = bootstrap.memory.session.evidence.records[-1]
+        self.assertNotIn("commands", record.payload)
+        self.assertEqual(record.payload["applied_fields"], ["items"])
+        reply = PlayerControl(memory=bootstrap.memory).handle("evidence review " + record.observation_id)
+        detail = json.loads(reply)
+        self.assertLess(len(reply), 16000)
+        self.assertEqual(detail["frame_lines"], [response])
+        self.assertEqual(detail["sources"][0]["payload"], source.payload)
+        self.assertEqual(detail["sources"][1]["lines"], lines)
+        self.assertEqual(source.payload["room"]["name"], "By the Temple Altar")
+        self.assertIn("seen a rainbow.", source.payload["room"]["description"])
+        self.assertEqual(source.payload["room"]["exits"], ["south"])
+        self.assertEqual({being["kind"] for being in source.payload["beings"] if being["name"] == "Fizban"}, {"player"})
+        room = bootstrap.memory.room_by_id(bootstrap.memory.session.room.room_id)
+        self.assertEqual(room.name, "By the Temple Altar")
+        self.assertEqual(room.exits, ["south"])
+        self.assertIn("pit", [item.name for item in room.items])
+        command_record = bootstrap.observations.enrich("commands", "{}", source_id=source.observation_id, applied=True)
+        self.assertEqual(len(command_record.payload["commands"]), 250)
+
     def test_look_without_autoexits_collects_explicit_exits_and_keeps_both_raw_sources(self):
         bootstrap, client = _bootstrap(replies={"commands": ["look        help        exits       dirt        "], "help exits": ["EXITS", "List exits."], "help dirt": [""], "look": _LOOK, "exits": _EXITS, "who": ["[1 human Mag] Example the agent", "[60 Human IMP] Fizban the Fabulous", "Players found: 2"]})
         knowledge = bootstrap.bootstrap()

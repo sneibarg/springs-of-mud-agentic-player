@@ -156,7 +156,9 @@ class ObservationPipeline:
         return record
 
     def enrich(self, name: str, response: str, *, source_id: str, origin: str = "bootstrap", error: str = "", applied: bool = False, payload: dict | None = None):
-        details = {"error": error, "applied": applied, "commands": [asdict(command) for command in self.knowledge.command_records()]}
+        details = {"error": error, "applied": applied}
+        if name in {"categories", "commands"} or name.startswith("help "):
+            details["commands"] = [asdict(command) for command in self.knowledge.command_records()]
         if name.startswith("help "):
             topic = self.knowledge.help_for(name.partition(" ")[2])
             details["help"] = asdict(topic) if topic is not None else None

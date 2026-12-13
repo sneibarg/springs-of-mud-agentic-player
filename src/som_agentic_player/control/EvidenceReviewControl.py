@@ -32,8 +32,8 @@ class EvidenceReviewControl:
             if found is None:
                 return "No matching evidence in the review queue."
             session, record = found
-            sources = [source.to_review() for source in session.evidence.records if source.observation_id in record.source_ids]
-            return json.dumps({**self._summary(session, record), "frame_lines": list(self._lines(session, record)), "evidence": record.to_review(), "sources": sources}, indent=2)
+            sources = self._sources(session, record)
+            return json.dumps({**self._summary(session, record), "frame_lines": list(self._lines(session, record)), "evidence": self._detail(record), "sources": sources}, indent=2)
         offset = int(selector or 0)
         active = [(session, record) for session, record in entries if record.observation_id not in session.evidence.review.discarded_ids]
         page = active[offset:offset + 20]
@@ -45,3 +45,30 @@ class EvidenceReviewControl:
 
     def _lines(self, session, record):
         return record.lines or next((source.lines for source in reversed(session.evidence.records) if source.observation_id in record.source_ids), ())
+
+    def _detail(self, record):
+        detail = record.to_review()
+        if record.kind == "model_enrichment" and record.command in {"look", "items", "exits", "mobs"}:
+            # Older checkpoints duplicated the command/help catalog in every room
+            # interpretation. Keep it in the journal, but keep room inspection focused.
+            payload = dict(detail["payload"])
+            commands = payload.pop("commands", None)
+            if commands is not None:
+                detail["omitted_payload_fields"] = {"commands": len(commands)}
+            payload.setdefault("applied_fields", ["items"] if record.command == "look" and payload.get("applied") else [])
+            detail["payload"] = payload
+        return detail
+
+    def _sources(self, session, record):
+        records = {source.observation_id: source for source in session.evidence.records}
+        identifiers = list(record.source_ids)
+        seen = {record.observation_id}
+        sources = []
+        for identifier in identifiers:
+            if identifier in seen or identifier not in records:
+                continue
+            seen.add(identifier)
+            source = records[identifier]
+            sources.append(self._detail(source))
+            identifiers.extend(source.source_ids)
+        return sources

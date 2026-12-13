@@ -487,7 +487,7 @@ class Bootstrapper:
             if name == "look":
                 applied = self._remember_look_items(response, room_id=observed_room_id, revision=observed_revision)
             room = self.memory.room_by_id(observed_room_id)
-            self._enrich(name, response, source_id=source.observation_id, applied=applied, payload={"room_id": observed_room_id, "revision": observed_revision, "items": [asdict(item) for item in room.items] if applied and room is not None else []})
+            self._enrich(name, response, source_id=source.observation_id, applied=applied, payload={"room_id": observed_room_id, "revision": observed_revision, "applied_fields": ["items"] if applied else [], "items": [asdict(item) for item in room.items] if applied and room is not None else []})
 
     def _remember_look_items(self, response: str, *, room_id: str | None = None, revision: int | None = None) -> bool:
         """Store the look prompt's items on the session room.
