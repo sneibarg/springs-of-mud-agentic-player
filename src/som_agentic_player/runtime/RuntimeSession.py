@@ -56,6 +56,8 @@ class RuntimeSession:
         self.exporter = None
         self.control = None
         self.engine = None
+        self.knowledge = None
+        self._needs_full_bootstrap = False
         self._opened = False
         self._closed = False
         self._last_persistence = None
@@ -97,20 +99,24 @@ class RuntimeSession:
         if not self.config.initial_bootstrap:
             return
         if self.host_session is not None:
-            completed = bool(self.on_bootstrap())
+            completed = bool(self._initial_play())
         elif self.credentials_provider is None and self.authenticated_context is None:
-            completed = _run_initial_bootstrap(self.account, self.catalog, self.agent, self.on_bootstrap, emit=self.emit)
+            completed = _run_initial_bootstrap(self.account, self.catalog, self.agent, self._initial_play, emit=self.emit)
         else:
             try:
                 self.emit("info", self.connect_agent())
                 if self.account.auth is not None:
                     self.emit("info", self.account.logon(self.agent.character_name))
-                completed = self.account.logged_on and bool(self.on_bootstrap())
+                completed = self.account.logged_on and bool(self._initial_play())
             except RuntimeOperationError as exc:
                 self.emit("error", str(exc))
                 completed = False
         if not completed:
             self.emit("error", "Initial login or bootstrap did not complete; runtime remains idle.")
+
+    def _initial_play(self):
+        self.on_play()
+        return self.engine
 
     def connect_agent(self) -> str:
         if self.host_session is not None:
@@ -134,6 +140,7 @@ class RuntimeSession:
         finally:
             if self.account.auth is not previous[0] or self.account.session is not previous[1]:
                 self.engine = None
+                self.knowledge = None
                 self.exporter = None
                 if self.persistence is not None:
                     self.persistence.exporter = None
@@ -155,7 +162,10 @@ class RuntimeSession:
         if verb == "list" and self.account.auth is None:
             raise RuntimeOperationError("not_authenticated", "Connect an account before listing characters.", operation=verb)
         if verb == "bootstrap" and self.account.logged_on:
-            self.on_bootstrap()
+            if argument:
+                self.on_bootstrap(argument)
+            else:
+                self.on_bootstrap()
             if self.engine is None:
                 raise PlayError("Bootstrap could not bind the active login")
             return self.control.BOOTSTRAP_REPLY
@@ -183,16 +193,30 @@ class RuntimeSession:
         return self.control.handle(command)
 
     def on_play(self) -> None:
-        if self.engine is None:
+        if self.engine is None or self._needs_full_bootstrap:
             self._take_host_control()
-            knowledge = self.persistence.knowledge if self.persistence is not None else None
-            self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, checkpoint_knowledge=knowledge, emit=self.emit)
+            knowledge = self.knowledge if self.knowledge is not None else self.persistence.knowledge if self.persistence is not None else None
+            if self._needs_full_bootstrap:
+                completed = knowledge is not None and knowledge.situation is not None and knowledge.situation.bootstrap_complete
+                self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, force=not completed, checkpoint_knowledge=knowledge, emit=self.emit)
+                self._needs_full_bootstrap = False
+            else:
+                self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, checkpoint_knowledge=knowledge, emit=self.emit)
             self._attach()
             self._report_bootstrap()
 
-    def on_bootstrap(self):
+    def on_bootstrap(self, branch: str = ""):
         self._take_host_control()
-        self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, force=True, emit=self.emit)
+        if branch:
+            if self.engine is not None and not self.engine.observe():
+                raise HostSessionBusy("The pending agent response is not fully observed")
+            knowledge = self.engine.knowledge if self.engine is not None else self.persistence.knowledge if self.persistence is not None else None
+            self._needs_full_bootstrap = self._needs_full_bootstrap or self.engine is None
+            self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, force=True, checkpoint_knowledge=knowledge, branch=branch, emit=self.emit)
+        else:
+            knowledge = self.engine.knowledge if self.engine is not None else self.knowledge
+            self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, force=True, checkpoint_knowledge=knowledge, emit=self.emit)
+            self._needs_full_bootstrap = False
         self._attach()
         self._report_bootstrap()
         return self.engine
@@ -242,6 +266,8 @@ class RuntimeSession:
         return "Manual."
 
     def _attach(self) -> None:
+        if self.engine is not None:
+            self.knowledge = self.engine.knowledge
         if self.persistence is not None and self.engine is not None:
             self.persistence.attach(self.engine)
         elif self.engine is not None and self.engine.player is not None and self.memory.session.identity is not None:
@@ -363,7 +389,7 @@ def _run_initial_bootstrap(account: AccountSession, catalog: ConnectionCatalog, 
     return bool(begin())
 
 
-def _begin_play(account: AccountSession, registry, agent, config, memory, player: KmPlayer | None = None, force: bool = False, checkpoint_knowledge=None, *, emit=_log_message) -> GameplayEngine | None:
+def _begin_play(account: AccountSession, registry, agent, config, memory, player: KmPlayer | None = None, force: bool = False, checkpoint_knowledge=None, *, branch: str = "", emit=_log_message) -> GameplayEngine | None:
     if not account.logged_on:
         emit("error", "Log on with an available character before play.")
         return None
@@ -376,18 +402,35 @@ def _begin_play(account: AccountSession, registry, agent, config, memory, player
             logger.warning("Play identity was not bound: %s", exc)
             emit("error", f"Play identity was not bound: {exc}")
             return None
-    if not force and checkpoint_knowledge is not None and checkpoint_knowledge.has_commands():
-        knowledge = checkpoint_knowledge
+    knowledge = checkpoint_knowledge if checkpoint_knowledge is not None else WorldKnowledge()
+    if player is not None:
+        _load_player_situation(player, knowledge, account, emit)
+    completed = knowledge.situation.bootstrap_complete if knowledge.situation is not None else checkpoint_knowledge is not None
+    if not force and completed and knowledge.has_commands():
         channel = CommandChannel(account.session.client, replace_existing=config.telnet_replace_existing)
-        restore_commands(channel, memory, knowledge, on_prompt=player.activate if player is not None else None, validate=player.guard if player is not None else None)
+        restore_commands(channel, memory, knowledge, on_prompt=player.activate if player is not None else None, validate=player.guard if player is not None else None, request_prompt=bool(memory.session.last_prompt))
         emit("info", f"Commands: {len(memory.session.available_commands.records())} verified for this session.")
         return _play_engine(account, config, memory, knowledge, player=player, room_current=False, channel=channel)
 
-    bootstrapper = Bootstrapper(account.session, [item.character_name for item in registry.all()], character.name, memory=memory, replace_existing=config.telnet_replace_existing, prompts=_load_prompts(config, account.auth_client, emit=emit), ollama=OllamaClient(config.ollama_base_url, path=config.ollama_path), defer=config.defer_bootstrap, player=player, request_prompt=force and bool(memory.session.last_prompt), on_prompt=player.activate if player is not None else None, validate=player.guard if player is not None else None, on_progress=lambda: emit("bootstrap_progress", "Bootstrap progress updated."))
-    knowledge = bootstrapper.bootstrap()
+    bootstrapper = Bootstrapper(account.session, [item.character_name for item in registry.all()], character.name, memory=memory, replace_existing=config.telnet_replace_existing, prompts=_load_prompts(config, account.auth_client, emit=emit), ollama=OllamaClient(config.ollama_base_url, path=config.ollama_path), defer=config.defer_bootstrap, player=player, request_prompt=bool(memory.session.last_prompt), on_prompt=player.activate if player is not None else None, validate=player.guard if player is not None else None, on_progress=lambda: emit("bootstrap_progress", "Bootstrap progress updated."), knowledge=knowledge)
+    knowledge = bootstrapper.bootstrap(branch) if branch else bootstrapper.bootstrap()
     emit("info", WorldKnowledge.summary(knowledge))
     emit("info", f"Bootstrap: {memory.session.bootstrap.status}.")
     return _play_engine(account, config, memory, knowledge, player=player, room_current=False, channel=bootstrapper.channel)
+
+
+def _load_player_situation(binding, knowledge, account, emit):
+    context = knowledge._situation_context
+    if context is not None and context[0] is account.session and context[1] is account.auth and context[2] == binding.name:
+        return
+    try:
+        situation = binding.read_situation()
+        completed = situation.bootstrap_complete
+        knowledge.apply_situation(situation)
+    except (KmError, ValueError, TypeError) as exc:
+        raise RuntimeOperationError("knowledge_load_failed", f"Player situation could not be loaded: {exc}", retryable=True) from exc
+    knowledge._situation_context = (account.session, account.auth, binding.name)
+    emit("info", f"Loaded {len(knowledge.assertions)} assertions in {len(knowledge.situation_frames)} frames from the player situation; bootstrap complete: {completed}.")
 
 
 def _play_engine(account: AccountSession, config: AgentConfig, memory: WorkingMemory, knowledge: WorldKnowledge, *, player: KmPlayer | None = None, room_current: bool, channel: CommandChannel | None = None) -> GameplayEngine:

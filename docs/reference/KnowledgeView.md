@@ -7,6 +7,8 @@ WorldKnowledge keeps its local bootstrap/snapshot lookups and exposes a separate
 | Operation | Result value |
 | --- | --- |
 | apply_checkpoint(document) | Atomically replaces the local checkpoint view after parsing; does not observe live WorkingMemory. |
+| apply_situation(situation) | Atomically installs a typed PlayerSituation and projects command/help/area descriptions; never observes live memory. |
+| situation / situation_frames / assertions | The login assertion snapshot, its immutable frame lookup, and flattened typed assertions, including unknown slots. |
 | read_commands(refresh=False) | Ordered CommandFact tuple with frame, name, nullable category/help, and nullable allowed flag. |
 | choose_area(level, refresh=False) | AreaChoice with selected frame/name and nullable numeric bounds. Listing alone never marks an area explored. |
 | route(origin_room_id, destination_room_id, refresh=False) | RoutePlan containing ordered RouteStep values, destination frames, and nullable open/unlock requirements. |
@@ -38,7 +40,7 @@ Other supported gear planning statuses, such as inconsistent, needs-gear-evidenc
 
 ## Narrow queries and revision checks
 
-KnowledgeQuestions prepares constant-shape queries over selected slots and row projections. Command reads ask for the command index and selected command fields. Area choice asks only for candidates and the selected area. Route reads return the exit sequence and projected step fields. Mobile search reads its status, target, last room, route, and evidence gaps. Gear queries read planning status, strategy, projected step fields, next step, cost, and final-state reference. No method downloads the entire KM situation. Cache hits make no remote request.
+KnowledgeQuestions prepares constant-shape queries over selected slots and row projections. Command reads ask for the command index and selected command fields. Area choice asks only for candidates and the selected area. Route reads return the exit sequence and projected step fields. Mobile search reads its status, target, last room, route, and evidence gaps. Gear queries read planning status, strategy, projected step fields, next step, cost, and final-state reference. These decision queries do not download the entire KM situation. Login initialization separately reads its stored assertions once; see [World Knowledge](WorldKnowledge.md). Cache hits make no remote request.
 
 PreparedQuestion identifies the assertion/query boundary explicitly, so conditional and tuple-valued read expressions use the query route too. Row projections guard has-value before forall-seq: iterating over nil is a KM reasoning error, while an empty sequence is valid. Row membership/order is checked against the indexed sequence before facts are returned. Anonymous KM-generated frames, such as gear steps, remain opaque references rather than becoming executable text.
 

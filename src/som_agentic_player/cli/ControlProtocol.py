@@ -10,6 +10,8 @@ DEFAULT_PORT = 9711
 MAX_COMMAND_BYTES = 1024
 MAX_REPLY_BYTES = 262144
 UNKNOWN_COMMAND = "Unknown command."
+BOOTSTRAP_BRANCHES = ("commands", "categories", "help", "areas", "who", "look", "items", "exits", "mobs")
+BOOTSTRAP_USAGE = "bootstrap [" + "|".join(BOOTSTRAP_BRANCHES) + "]"
 
 
 def require_loopback(host: str) -> str:
@@ -27,8 +29,12 @@ def accepted_command(line: str) -> Optional[str]:
         return None
     verb = parts[0].lower()
     args = parts[1:]
-    if verb in {"idle", "play", "list", "bootstrap"}:
+    if verb in {"idle", "play", "list"}:
         return verb if not args else None
+    if verb == "bootstrap":
+        if not args:
+            return verb
+        return verb + " " + args[0].lower() if len(args) == 1 and args[0].lower() in BOOTSTRAP_BRANCHES else None
     if verb == "explore":
         if not args:
             return "explore"

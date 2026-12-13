@@ -18,7 +18,7 @@
                        :answers (mapv (fn [expression]
                                         (let [result (engine/evaluate (str "(in-situation *" (:player payload) " " expression ")") @session)]
                                           (when (:kb result) (reset! session result))
-                                          {:ok (:ok result) :answer (printer/km-format (:value result)) :errors (:errors result)}))
+                                          {:ok (:ok result) :answer (printer/km-format (:value result)) :errors (:errors result) :text (:text result)}))
                                       (:expressions scenario))})
                     (:scenarios payload))]
   (println (str "FRESHNESS_RESULT " (json/write-str {:load-errors (:errors loaded) :results results}))))

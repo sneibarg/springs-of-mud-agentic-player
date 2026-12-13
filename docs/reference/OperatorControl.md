@@ -24,6 +24,26 @@ Bootstrap errors are explicit: incomplete collection reports its missing stages,
 
 For a host-provided session, library `idle()` retains the agent command lease; `manual()` explicitly returns it after a clean exchange boundary. This library-only operation does not extend the socket command grammar. See [Host Sessions](HostSession.md).
 
+## Selective bootstrap
+
+Bare `bootstrap` reruns the full process. `bootstrap <branch>` refreshes one branch on the same runtime worker, preserving idle/play mode and unrelated knowledge. The CLI and listener accept one optional selector:
+
+| Command | Refresh |
+| --- | --- |
+| `bootstrap commands` | Categories, available commands, and command help, in the usual bootstrap order. |
+| `bootstrap categories` | Bare help index and its category enrichment. |
+| `bootstrap help` | Help pages for known commands; discovers commands first if none are known. |
+| `bootstrap areas` | Area catalog. |
+| `bootstrap who` | Player roster. |
+| `bootstrap look` | Current room and all configured room prompts. |
+| `bootstrap items` | Fresh room observation and only the items prompt. |
+| `bootstrap exits` | Fresh room observation and only the exits prompt. |
+| `bootstrap mobs` | Fresh room observation and only the mobs prompt. |
+
+For example, run `python -m cli bootstrap areas`. Selector names are case-insensitive. Unknown selectors and extra arguments are rejected before dispatch. The library also accepts `runtime.bootstrap("areas")`.
+
+Every refresh synchronizes the playing prompt first. Room branches may request the observed `exits` command when the fresh look omits exits. `bootstrap.defer` still suppresses every model request; missing prompts retain server evidence. Selective evidence uses `bootstrap_refresh` provenance and goes through normal handoff. A refresh preserves the full attempt's progress, required evidence, and KM completion marker. It cannot satisfy an incomplete full bootstrap or replace the full bootstrap required before first play.
+
 ## Evidence review
 
 `evidence review` lists the first 20 queued records across current and archived sessions, including IDs, reasons, origin, command, and text previews. `evidence review <offset>` lists the next page; the JSON reply includes `next_offset`. `evidence review <stream-id:sequence>` returns full frame text, parsed evidence, and raw source records. An ID can also inspect a previously discarded item.

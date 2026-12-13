@@ -4,6 +4,8 @@ from som_agentic_player.memory.PlaySession import PlaySession
 from som_agentic_player.memory.SessionIdentity import SessionIdentity
 from som_agentic_player.net.rest.KmClient import KmError
 from som_agentic_player.net.rest.KmPlayer import KmPlayer
+from som_agentic_player.knowledge.PlayerSituation import PlayerSituation
+from som_agentic_player.km.KmReader import KmSymbol, parse
 
 
 class SessionBinding:
@@ -113,6 +115,20 @@ class SessionBinding:
         answer = self.player.query(expression, timeout_s=timeout_s)
         self.guard()
         return answer
+
+    def read_situation(self) -> PlayerSituation:
+        """Read selected-login knowledge before any bootstrap can replace its marker."""
+        self._validate_login()
+        answer = self.player.query(PlayerSituation.query(self.name))
+        self._validate_login()
+        if not answer.ok or answer.errors or answer.incomplete:
+            raise KmError(answer.message or "; ".join(answer.errors) or "Player situation query failed")
+        try:
+            if parse(answer.answer) not in {(KmSymbol("t"),), KmSymbol("t")} or not answer.text.strip():
+                raise ValueError("Player situation query returned no complete assertion document")
+            return PlayerSituation.from_text(self.name, answer.text)
+        except (ValueError, TypeError) as exc:
+            raise KmError(f"Invalid player situation: {exc}") from exc
 
     def save(self, *, timeout_s: float = 1.0):
         self.guard()

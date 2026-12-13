@@ -102,8 +102,8 @@ class AgentRuntime:
     def idle(self) -> RuntimeOperationFuture:
         return self.submit("idle")
 
-    def bootstrap(self) -> RuntimeOperationFuture:
-        return self.submit("bootstrap")
+    def bootstrap(self, branch: str = "") -> RuntimeOperationFuture:
+        return self.submit("bootstrap" + (" " + branch if branch else ""))
 
     def manual(self) -> RuntimeOperationFuture:
         return self._submit("_manual")
@@ -252,7 +252,7 @@ class AgentRuntime:
                     data = self._session.operation_data(future.operation)
                     data["status"] = asdict(self.status())
                     result = RuntimeOperationResult(future.request_id, future.operation, message, data)
-                bootstrapped = bootstrapped or command == "bootstrap"
+                bootstrapped = bootstrapped or command is not None and command.split(maxsplit=1)[0] == "bootstrap"
                 self._capture_status()
             except (RuntimeOperationError, HostSessionBusy) as exc:
                 code = exc.code if isinstance(exc, RuntimeOperationError) else "session_busy"

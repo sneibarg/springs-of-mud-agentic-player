@@ -7,6 +7,7 @@ from typing import Any
 from som_agentic_player.memory.CommandList import CommandList
 from som_agentic_player.memory.KnownCommand import KnownCommand
 from som_agentic_player.knowledge.KnowledgeResult import KnowledgeResult
+from som_agentic_player.knowledge.PlayerSituation import PlayerSituation
 from som_agentic_player.util.SharedUtil import SharedUtil
 
 
@@ -98,10 +99,12 @@ class WorldKnowledge:
         self.query_revision = 0
         self._conclusions: dict[str, KnowledgeResult] = {}
         self._queries = None
+        self.situation: PlayerSituation | None = None
+        self._situation_context = None
 
     @property
     def revision(self) -> int:
-        snapshot = self.to_checkpoint()
+        snapshot = {"local": self.to_checkpoint(), "situation": asdict(self.situation) if self.situation is not None else None}
         digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True, allow_nan=False).encode("utf-8")).hexdigest()
         if digest != self._snapshot_hash:
             self._snapshot_hash = digest
@@ -132,7 +135,28 @@ class WorldKnowledge:
         for name in ("login_lines", "help_topics", "areas", "mobiles", "npcs", "players", "room"):
             setattr(self, name, getattr(snapshot, name))
         self.commands.replace(snapshot.command_records())
+        self.situation = None
+        self._situation_context = None
         self.invalidate("Bootstrap knowledge replaced")
+
+    @property
+    def assertions(self) -> tuple:
+        return self.situation.assertions if self.situation is not None else ()
+
+    @property
+    def situation_frames(self):
+        return MappingProxyType({frame.reference: frame for frame in self.situation.frames}) if self.situation is not None else MappingProxyType({})
+
+    def apply_situation(self, situation: PlayerSituation) -> None:
+        """Atomically load remote assertions as descriptions, never as live observations."""
+        from som_agentic_player.knowledge.SituationKnowledge import SituationKnowledge
+
+        commands, topics, areas = SituationKnowledge(situation).descriptions()
+        self.situation = situation
+        self.commands.replace(commands)
+        self.help_topics = {_key(topic.command): topic for topic in topics}
+        self.areas = {_key(area.name): area for area in areas}
+        self.invalidate("Player situation loaded")
 
     def bind_queries(self, memory, player, handoff=None, *, inputs=None) -> None:
         from som_agentic_player.knowledge.KnowledgeQueries import KnowledgeQueries
@@ -143,7 +167,7 @@ class WorldKnowledge:
         return self._queries is not None and self._queries.current(result)
 
     def to_review(self) -> dict:
-        return {"revision": self.revision, "query_revision": self.query_revision, "local_snapshot": self.to_checkpoint(), "conclusions": [asdict(result) for result in self.conclusions.values()]}
+        return {"revision": self.revision, "query_revision": self.query_revision, "local_snapshot": self.to_checkpoint(), "situation": asdict(self.situation) if self.situation is not None else None, "conclusions": [asdict(result) for result in self.conclusions.values()]}
 
     def _query(self, kind: str, method: str, *args, **kwargs):
         if self._queries is None:

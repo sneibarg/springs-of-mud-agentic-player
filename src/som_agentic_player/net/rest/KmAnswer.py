@@ -14,6 +14,8 @@ class KmAnswer:
     input: str = ""
     errors: tuple[str, ...] = ()
     message: str = ""
+    text: str = ""
+    incomplete: bool = False
 
     @classmethod
     def from_json(cls, payload: object) -> "KmAnswer":
@@ -33,4 +35,12 @@ class KmAnswer:
         text = payload.get("input") or ""
         if not isinstance(text, str):
             text = ""
-        return cls(ok=bool(payload.get("ok")), answer=answer, input=text, errors=tuple(errors), message=message)
+        output = payload.get("text")
+        if output is None:
+            output = ""
+        if not isinstance(output, str):
+            raise ValueError("KM printed text must be a string")
+        incomplete = payload.get("incomplete", False)
+        if not isinstance(incomplete, bool):
+            raise ValueError("KM incomplete flag must be boolean")
+        return cls(ok=bool(payload.get("ok")), answer=answer, input=text, errors=tuple(errors), message=message, text=output, incomplete=incomplete)

@@ -9,18 +9,51 @@ class KmSymbol(str):
 
 
 def parse(text: str):
-    if not isinstance(text, str) or not text.strip() or len(text) > 1_000_000:
+    return _parse(text)
+
+
+def parse_document(text: str):
+    """Read writer output as inert forms, including comments and quoted data."""
+    return _parse(text, document=True)
+
+
+def _parse(text: str, *, document=False):
+    if not isinstance(text, str) or not text.strip() or len(text) > (16_000_000 if document else 1_000_000):
         raise ValueError("KM answer is empty or exceeds the reader limit")
     index = 0
     nodes = 0
 
+    def space():
+        nonlocal index
+        while index < len(text):
+            if text[index].isspace():
+                index += 1
+            elif document and text[index] == ";":
+                end = text.find("\n", index)
+                index = len(text) if end < 0 else end + 1
+            elif document and text.startswith("#|", index):
+                index += 2
+                nesting = 1
+                while nesting and index < len(text):
+                    if text.startswith("#|", index):
+                        nesting += 1
+                        index += 2
+                    elif text.startswith("|#", index):
+                        nesting -= 1
+                        index += 2
+                    else:
+                        index += 1
+                if nesting:
+                    raise ValueError("Unclosed KM block comment")
+            else:
+                return
+
     def read(depth=0):
         nonlocal index, nodes
         nodes += 1
-        if depth > 64 or nodes > 10000:
+        if depth > 64 or nodes > (1_000_000 if document else 10000):
             raise ValueError("KM answer exceeds the nesting/node limit")
-        while index < len(text) and text[index].isspace():
-            index += 1
+        space()
         if index == len(text):
             raise ValueError("Truncated KM answer")
         char = text[index]
@@ -28,14 +61,19 @@ def parse(text: str):
         if char == "(":
             values = []
             while True:
-                while index < len(text) and text[index].isspace():
-                    index += 1
+                space()
                 if index == len(text):
                     raise ValueError("Unclosed KM list")
                 if text[index] == ")":
                     index += 1
                     return tuple(values)
                 values.append(read(depth + 1))
+        if document and char == "'":
+            return (KmSymbol("quote"), read(depth + 1))
+        if document and char == "#" and index < len(text) and text[index] in "',":
+            macro = text[index]
+            index += 1
+            return (KmSymbol("function" if macro == "'" else "unquote"), read(depth + 1))
         if char in {'"', '|'}:
             chars = []
             while index < len(text):
@@ -69,6 +107,13 @@ def parse(text: str):
                 raise ValueError("Invalid KM fraction") from exc
         return KmSymbol(word)
 
+    if document:
+        forms = []
+        space()
+        while index < len(text):
+            forms.append(read())
+            space()
+        return tuple(forms)
     result = read()
     if text[index:].strip():
         raise ValueError("Trailing data after KM answer")

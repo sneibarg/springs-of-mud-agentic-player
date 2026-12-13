@@ -25,6 +25,8 @@ from som_agentic_player.knowledge.RouteQuestion import RouteQuestion
 from som_agentic_player.knowledge import KnowledgeQuestions as typed
 from som_agentic_player.knowledge import KnowledgeDecoders as decode
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
+from som_agentic_player.knowledge.PlayerSituation import PlayerSituation
+from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
 
 @unittest.skipUnless(os.environ.get("SOM_KM_SOURCE"), "Set SOM_KM_SOURCE to the read-only companion checkout for actual KM evaluation")
@@ -78,6 +80,7 @@ class TestKmRequestIntegration(unittest.TestCase):
         fresh_commands = EvidenceJournal(stream_id="canonical-fresh")
         fresh_command = fresh_commands.append("commands", origin="restore", payload={"available": ["down"]}, transferable=True)
         scenarios.append({"label": "canonical-cleared", "expressions": list(KmEvidenceAdapter(player).plan(fresh_command, fresh_commands).expressions) + command_queries})
+        scenarios.append({"label": "situation-snapshot", "expressions": [now_has("*" + player, [("som-bootstrap", "t")]), PlayerSituation.query(player)]})
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / "requests.json"
             data.write_text(json.dumps({"player": player, "scenarios": scenarios}), encoding="utf-8")
@@ -125,6 +128,16 @@ class TestKmRequestIntegration(unittest.TestCase):
         self.assertNotEqual(by_name["gear-before"][-4]["answer"], "(complete)")
         self.assertEqual(by_name["gear-after"][-4]["answer"], "(complete)")
         answers = lambda name: [KmAnswer.from_json(answer) for answer in by_name[name]]
+        situation = PlayerSituation.from_text(player, answers("situation-snapshot")[-1].text)
+        knowledge = WorldKnowledge()
+        knowledge.apply_situation(situation)
+        self.assertTrue(situation.bootstrap_complete)
+        self.assertGreater(len(knowledge.situation_frames), 20)
+        self.assertEqual(knowledge.commands.named("down").name, "down")
+        self.assertEqual(knowledge.area_named("Temple").level_range, "1-5")
+        self.assertIn(room_a, knowledge.situation_frames)
+        self.assertIn(mobile, knowledge.situation_frames)
+        self.assertIsNone(knowledge.room)
         self.assertEqual(decode.commands(answers("typed-commands"))[1][0].name, "look")
         self.assertEqual(decode.area(answers("typed-area"))[1].name, "Temple")
         self.assertEqual(decode.route(answers("typed-route"))[1].steps[0].direction, "north")

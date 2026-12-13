@@ -123,7 +123,7 @@ class TestAgentRuntime(unittest.TestCase):
             self.assertEqual(self.runtime.status().state, "starting")
             release.set()
             ready.result(timeout=2)
-        self.assertTrue(self.begin.call_args.kwargs["force"])
+        self.assertFalse(self.begin.call_args.kwargs.get("force", False))
         self.assertEqual(self.runtime.status().mode, "idle")
         self.assertTrue(any(event.message == "Bootstrap in progress." for event in self.runtime.poll_events()))
 

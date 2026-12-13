@@ -110,7 +110,7 @@ class TestRuntimeConfiguration(unittest.TestCase):
         password.assert_called_once_with(self.agent.account_name)
         self.assertEqual(runtime.status().mode, "idle")
         self.assertTrue(runtime.status().logged_on)
-        self.assertTrue(self.begin.call_args.kwargs["force"])
+        self.assertFalse(self.begin.call_args.kwargs.get("force", False))
         self.assertEqual(json.loads(self.telnet.send_line.call_args.args[0][6:])["characterName"], self.agent.character_name)
         self.assertEqual(stdout.getvalue(), "")
         self.assertEqual(stderr.getvalue(), "")

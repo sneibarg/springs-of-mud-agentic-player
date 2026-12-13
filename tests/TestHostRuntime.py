@@ -8,6 +8,8 @@ from unittest.mock import Mock, patch
 from som_agentic_player import Agent, AgentConfig, AgentRegistry, AgentRuntime, AuthenticatedContext, HostSession, HostSessionBusy, RuntimeOperationError
 from som_agentic_player.net.rest.KmClient import KmError
 from som_agentic_player.net.rest.KmSaveResult import KmSaveResult
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
+from tests.TestSituationKnowledge import SITUATION_TEXT
 from tests.test_evidence_handoff import _Player
 from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
 
@@ -68,6 +70,139 @@ class TestHostRuntime(unittest.TestCase):
         runtime.start().result(timeout=2)
         runtime.bootstrap().result(timeout=3)
         return runtime
+
+    def test_selective_bootstrap_runs_through_worker_and_preserves_full_progress(self):
+        runtime = self._bootstrapped()
+        before = runtime.memory_review().result(timeout=2)
+        expected = {"commands": ["commands", "help look", "help help", "help areas", "help who", "help north"], "categories": ["help"], "help": ["help look", "help help", "help areas", "help who", "help north"], "areas": ["areas"], "who": ["who"], "look": ["look"], "items": ["look"], "exits": ["look"], "mobs": ["look"]}
+        marker_calls = [expression for expression, timeout in self.player.calls if "som-bootstrap" in expression]
+        for branch, commands in expected.items():
+            with self.subTest(branch=branch):
+                self.sent.clear()
+                result = runtime.bootstrap(branch).result(timeout=3)
+                self.assertEqual(result.operation, "bootstrap")
+                self.assertEqual(self.sent, [""] + commands)
+                self.assertEqual(runtime.status().mode, "idle")
+                after = runtime.memory_review().result(timeout=2)
+                self.assertEqual(after["session"]["bootstrap"], before["session"]["bootstrap"])
+                self.assertEqual(after["session"]["available_commands"], before["session"]["available_commands"])
+        self.assertEqual([expression for expression, timeout in self.player.calls if "som-bootstrap" in expression], marker_calls)
+
+    def test_first_selective_bootstrap_does_not_skip_full_bootstrap_on_play(self):
+        runtime = self._runtime()
+        runtime.start().result(timeout=2)
+        runtime.submit("bootstrap areas").result(timeout=3)
+        self.assertEqual(self.sent, ["areas"])
+        self.assertEqual(runtime.memory_review().result(timeout=2)["session"]["bootstrap"]["status"], "not_started")
+        self.sent.clear()
+        runtime.play().result(timeout=3)
+        runtime.idle().result(timeout=2)
+        self.assertIn("commands", self.sent)
+        self.assertIn("who", self.sent)
+        self.assertIn("look", self.sent)
+        self.assertEqual(runtime.memory_review().result(timeout=2)["session"]["bootstrap"]["status"], "complete")
+
+    def test_completed_player_situation_loads_before_game_commands_and_skips_repeat_bootstrap(self):
+        queries = []
+
+        def query(expression, **kwargs):
+            if expression.startswith("(write-kb "):
+                self.assertEqual(self.sent, [])
+                queries.append(expression)
+                return KmAnswer(True, "(t)", text=SITUATION_TEXT)
+            return KmAnswer(True, "nil")
+
+        self.player.query = query
+        runtime = self._runtime()
+        runtime.start().result(timeout=2)
+        with patch("som_agentic_player.play.GameplayEngine.GameplayEngine.step", return_value=False):
+            runtime.play().result(timeout=3)
+            runtime.idle().result(timeout=2)
+        self.assertEqual(self.sent, ["commands"])
+        self.assertEqual(len(queries), 1)
+        knowledge = runtime._session.engine.knowledge
+        self.assertEqual(knowledge.commands.named("look").help_text, "Look around.")
+        self.assertEqual(knowledge.area_named("Temple").author, "Romy")
+        self.assertIn("*Unknown", knowledge.situation_frames)
+        self.assertFalse(runtime._session.memory.session.room.current)
+        self.assertTrue(runtime._session.memory.session.command_available("look"))
+        self.assertFalse(any("som-bootstrap" in expression for expression, timeout in self.player.calls))
+
+    def test_initial_bootstrap_configuration_reuses_completed_remote_situation(self):
+        self.player.query = Mock(return_value=KmAnswer(True, "(t)", text=SITUATION_TEXT))
+        runtime = self._runtime(config=replace(self.config, initial_bootstrap=True))
+        runtime.start().result(timeout=3)
+        self.assertEqual(self.sent, ["commands"])
+        self.assertEqual(runtime.status().mode, "idle")
+        self.assertEqual(len(runtime._session.engine.knowledge.situation_frames), 8)
+
+    def test_new_login_lease_queries_again_and_reuses_completed_bootstrap(self):
+        runtime = self._bootstrapped()
+        old_context = runtime._session.engine.knowledge._situation_context
+        runtime.manual().result(timeout=2)
+        self.host.send_manual("look")
+        self.sent.clear()
+        queries = []
+
+        def query(expression, **kwargs):
+            if expression.startswith("(write-kb "):
+                queries.append(expression)
+                return KmAnswer(True, "(t)", text=SITUATION_TEXT)
+            return KmAnswer(True, "nil")
+
+        self.player.query = query
+        with patch("som_agentic_player.play.GameplayEngine.GameplayEngine.step", return_value=False):
+            runtime.play().result(timeout=3)
+            runtime.idle().result(timeout=2)
+        self.assertEqual(len(queries), 1)
+        self.assertEqual(self.sent, ["commands"])
+        self.assertIsNot(runtime._session.engine.knowledge._situation_context[0], old_context[0])
+        self.assertIn("*Unknown", runtime._session.engine.knowledge.situation_frames)
+
+    def test_uncompleted_remote_situation_does_not_skip_bootstrap(self):
+        self.player.query = Mock(return_value=KmAnswer(True, "(t)", text=SITUATION_TEXT.replace("(som-bootstrap (t))", "(som-bootstrap (f))")))
+        runtime = self._runtime(config=replace(self.config, initial_bootstrap=True))
+        runtime.start().result(timeout=3)
+        self.assertIn("help look", self.sent)
+        self.assertIn("areas", self.sent)
+        self.assertIn("who", self.sent)
+        self.assertIn("look", self.sent)
+
+    def test_explicit_bootstrap_refreshes_but_reads_assertions_only_once_per_connection(self):
+        calls = []
+
+        def query(expression, **kwargs):
+            if expression.startswith("(write-kb "):
+                calls.append(expression)
+                return KmAnswer(True, "(t)", text=SITUATION_TEXT)
+            return KmAnswer(True, "nil")
+
+        self.player.query = query
+        runtime = self._runtime()
+        runtime.start().result(timeout=2)
+        runtime.bootstrap("areas").result(timeout=3)
+        self.assertEqual(self.sent, ["areas"])
+        self.sent.clear()
+        runtime.bootstrap("commands").result(timeout=3)
+        self.assertIn("help look", self.sent)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("*Unknown", runtime._session.engine.knowledge.situation_frames)
+
+    def test_failed_situation_read_is_retryable_and_does_not_bootstrap_or_fail_runtime(self):
+        self.player.query = Mock(side_effect=KmError("query unavailable"))
+        runtime = self._runtime()
+        runtime.start().result(timeout=2)
+        with self.assertRaises(RuntimeOperationError) as caught:
+            runtime.play().result(timeout=3)
+        self.assertEqual(caught.exception.code, "knowledge_load_failed")
+        self.assertTrue(caught.exception.retryable)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(runtime.status().state, "running")
+        self.assertEqual(runtime.status().mode, "idle")
+        self.player.query.side_effect = None
+        self.player.query.return_value = KmAnswer(True, "(t)", text=SITUATION_TEXT)
+        runtime.bootstrap("areas").result(timeout=3)
+        self.assertEqual(self.sent, ["areas"])
 
     def test_evidence_commands_execute_on_the_runtime_worker_and_leave_mode_unchanged(self):
         runtime = self._runtime()

@@ -52,6 +52,8 @@ class _Player:
         return KmAnswer(True, "t")
 
     def query(self, expression, *, timeout_s=None):
+        if expression.startswith("(write-kb "):
+            return KmAnswer(True, "(t)", text=";;; Current state of the KB\n")
         return KmAnswer(True, "nil")
 
 

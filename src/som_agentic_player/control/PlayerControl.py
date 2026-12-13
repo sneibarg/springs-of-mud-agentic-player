@@ -4,7 +4,7 @@ import threading
 
 from typing import Callable, Optional
 
-from som_agentic_player.cli.ControlProtocol import UNKNOWN_COMMAND, accepted_command
+from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_USAGE, UNKNOWN_COMMAND, accepted_command
 from som_agentic_player.control.GameplayOutput import GameplayOutput
 from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
@@ -42,7 +42,7 @@ class PlayerControl:
     CONNECT = "connect"
     LIST = "list"
     LOGON = "logon"
-    GREETING = "Idle. Commands: idle, play, explore, bootstrap, memory, evidence review [id|offset], evidence discard <id|all>, output, connect, list, logon."
+    GREETING = f"Idle. Commands: idle, play, explore, {BOOTSTRAP_USAGE}, memory, evidence review [id|offset], evidence discard <id|all>, output, connect, list, logon."
     EXPLORE_OFF = "Explore off."
     EXPLORE_ON = "Explore on. Risk cautious."
     IDLE_REPLY = "Idle."
@@ -59,7 +59,7 @@ class PlayerControl:
         self._mode = self.IDLE
         self._condition = threading.Condition()
         self._stop = threading.Event()
-        self._bootstrap_requested = False
+        self._bootstrap_requested = None
         self._thread: Optional[threading.Thread] = None
 
     @property
@@ -92,7 +92,7 @@ class PlayerControl:
         if self._thread is not None:
             self._thread.join(timeout)
 
-    def drive(self, on_play: Callable[[], None], *, on_bootstrap: Optional[Callable[[], None]] = None, on_step: Optional[Callable[[], object]] = None, on_maintenance: Optional[Callable[[str], None]] = None, on_requests: Optional[Callable[[], object]] = None, connected: Callable[[], bool] = lambda: True, wait_s: float = 0.2) -> None:
+    def drive(self, on_play: Callable[[], None], *, on_bootstrap: Optional[Callable[..., None]] = None, on_step: Optional[Callable[[], object]] = None, on_maintenance: Optional[Callable[[str], None]] = None, on_requests: Optional[Callable[[], object]] = None, connected: Callable[[], bool] = lambda: True, wait_s: float = 0.2) -> None:
         """Run play and bounded maintenance on the caller thread, including while idle."""
         played = False
         previous_mode = self.mode
@@ -106,13 +106,16 @@ class PlayerControl:
                 requested = self._bootstrap_requested
                 should_play = mode == self.PLAY and not played
                 should_step = mode == self.PLAY and played and on_step is not None
-                if requested:
-                    self._bootstrap_requested = False
+                if requested is not None:
+                    self._bootstrap_requested = None
             reason = "idle" if previous_mode == self.PLAY and mode == self.IDLE else "periodic"
             previous_mode = mode
-            if requested:
+            if requested is not None:
                 if on_bootstrap is not None:
-                    on_bootstrap()
+                    if requested:
+                        on_bootstrap(requested)
+                    else:
+                        on_bootstrap()
                 continue
             if should_play:
                 on_play()
@@ -160,7 +163,7 @@ class PlayerControl:
         if command == self.EXPLORE:
             return self._set_explore(argument)
         if command == self.BOOTSTRAP:
-            return self._request_bootstrap()
+            return self._request_bootstrap(argument)
         if command == self.MEMORY:
             return self._dump_memory(argument)
         if command == "evidence":
@@ -213,13 +216,13 @@ class PlayerControl:
             return self.EXPLORE_OFF
         return f"Explore on. Risk {state.risk}."
 
-    def _request_bootstrap(self) -> str:
+    def _request_bootstrap(self, branch: str = "") -> str:
         if self.account is not None and not self.account.logged_on:
             return "Log on with an available character before bootstrap."
         with self._condition:
-            self._bootstrap_requested = True
+            self._bootstrap_requested = branch
             self._condition.notify_all()
-        logger.info("Bootstrap requested.")
+        logger.info("Bootstrap requested: %s.", branch or "all")
         return self.BOOTSTRAP_REPLY
 
     def _dump_memory(self, argument: str) -> str:

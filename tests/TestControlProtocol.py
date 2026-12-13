@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from som_agentic_player.cli.ControlClient import ControlClient
-from som_agentic_player.cli.ControlProtocol import UNKNOWN_COMMAND, accepted_command, read_reply
+from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_BRANCHES, UNKNOWN_COMMAND, accepted_command, read_reply
 from som_agentic_player.cli.__main__ import main
 from som_agentic_player.control.PlayerControl import PlayerControl
 from som_agentic_player.net.local.ControlServer import ControlServer
@@ -48,6 +48,9 @@ class TestControlProtocol(unittest.TestCase):
         self.assertEqual(accepted_command("Idle"), "idle")
         self.assertEqual(accepted_command("list"), "list")
         self.assertEqual(accepted_command("Bootstrap"), "bootstrap")
+        for branch in BOOTSTRAP_BRANCHES:
+            self.assertEqual(accepted_command("  BOOTSTRAP  " + branch.upper()), "bootstrap " + branch)
+        self.assertIsNone(accepted_command("bootstrap commands areas"))
         self.assertEqual(accepted_command("connect Springs Of MUD"), "connect Springs Of MUD")
         self.assertEqual(accepted_command("LOGON Example"), "logon Example")
         self.assertEqual(accepted_command("memory"), "memory")
@@ -114,6 +117,8 @@ class TestControlProtocol(unittest.TestCase):
                 code = main([])
             self.assertEqual(code, 2)
             self.assertIn("Usage:", error.getvalue())
+            for branch in BOOTSTRAP_BRANCHES:
+                self.assertIn(branch, error.getvalue())
 
 
 if __name__ == "__main__":

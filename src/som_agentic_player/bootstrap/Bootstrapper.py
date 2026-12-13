@@ -24,6 +24,7 @@ from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
 from som_agentic_player.knowledge.WorldKnowledge import HelpArticle, WorldKnowledge
 from som_agentic_player.prompt.Prompt import Prompt
 from som_agentic_player.prompt.PromptSubmission import PromptSubmission
+from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_BRANCHES
 
 logger = logging.getLogger(__name__)
 
@@ -35,13 +36,13 @@ class Bootstrapper:
     index does not list is categorized from its own help page.
     """
 
-    def __init__(self, session, agent_character_names: Iterable[str], self_character: str, channel: Optional[CommandChannel] = None, memory: Optional[WorkingMemory] = None, replace_existing: str = "Y", on_commands: Optional[Callable[[WorldKnowledge], None]] = None, prompts: Optional[dict] = None, ollama: Optional[OllamaClient] = None, defer: bool = False, player=None, request_prompt: bool = False, on_prompt=None, validate=None, on_progress=None):
+    def __init__(self, session, agent_character_names: Iterable[str], self_character: str, channel: Optional[CommandChannel] = None, memory: Optional[WorkingMemory] = None, replace_existing: str = "Y", on_commands: Optional[Callable[[WorldKnowledge], None]] = None, prompts: Optional[dict] = None, ollama: Optional[OllamaClient] = None, defer: bool = False, player=None, request_prompt: bool = False, on_prompt=None, validate=None, on_progress=None, knowledge: Optional[WorldKnowledge] = None):
         self.channel = channel or CommandChannel(session.client, replace_existing=replace_existing)
         self.agent_character_names = {name.strip().lower() for name in agent_character_names if name and str(name).strip()}
         self.self_character = self_character.strip()
         self.memory = memory if memory is not None else WorkingMemory()
-        self.knowledge = WorldKnowledge()
-        self.knowledge.commands.replace(self.memory.commands())
+        self.knowledge = knowledge if knowledge is not None else WorldKnowledge()
+        self.knowledge.commands.replace(self.knowledge.commands.merged_with(self.memory.command_knowledge).records())
         self.memory.command_knowledge = self.knowledge.commands
         self._on_commands = on_commands
         self._prompts = {str(name).strip().lower(): prompt for name, prompt in (prompts or {}).items()}
@@ -53,6 +54,7 @@ class Bootstrapper:
         self.validate = validate
         self.on_progress = on_progress
         self._bound = False
+        self._origin = "bootstrap"
         self.observations = ObservationPipeline(self.memory, self.knowledge, agent_character_names=self.agent_character_names, self_character=self.self_character)
         self._room_evidence = None
         self.keepalive = SessionKeepalive(self.channel, self.observations, validate=self._validate_connection)
@@ -61,7 +63,12 @@ class Bootstrapper:
         if self._bound and self.validate is not None:
             self.validate()
 
-    def bootstrap(self) -> WorldKnowledge:
+    def bootstrap(self, branch: str = "") -> WorldKnowledge:
+        if branch:
+            if branch not in BOOTSTRAP_BRANCHES:
+                raise ValueError("Unknown bootstrap branch")
+            return self._refresh(branch)
+        self._origin = "bootstrap"
         enable_console_logging()
         progress = self.memory.session.bootstrap
         progress.begin(self.player.name if self.player is not None else "")
@@ -119,22 +126,75 @@ class Bootstrapper:
             raise
         return self.knowledge
 
+    def _refresh(self, branch: str) -> WorldKnowledge:
+        """Refresh one branch without replacing the full bootstrap acceptance gate."""
+        enable_console_logging()
+        self._origin = "bootstrap_refresh"
+        logger.info("Bootstrap refresh started: branch=%s character=%s defer=%s.", branch, self.self_character, self._defer)
+        if self.request_prompt:
+            lines = self._exchange("")
+        else:
+            try:
+                lines = self.channel.read_until_prompt()
+            except PlayError as exc:
+                self.observations.receive(exc.lines, "login", origin=self._origin, complete=False)
+                raise
+        self._receive(lines, "login", complete=self.channel.saw_prompt)
+        if not self.channel.saw_prompt:
+            raise PromptTimeout("No playing prompt before bootstrap refresh.", lines)
+        if self.on_prompt is not None:
+            self.on_prompt()
+            self._bound = True
+        if branch == "commands":
+            self.memory.session.clear_command_availability()
+            if self._defer or not self._can_learn_commands():
+                self._read_server_help()
+            else:
+                self._learn_command_knowledge()
+                self._publish_commands()
+        elif branch == "categories":
+            if not self._defer and self._ollama is not None and "categories" in self._prompts:
+                self.learn_categories(self._prompts["categories"], self._ollama)
+            else:
+                self._receive(self._exchange("help"), "help")
+            self._publish_commands()
+        elif branch == "help":
+            names = self.commands_for_help()
+            if not names:
+                names = self._remember_commands()
+            if not self._defer and self._ollama is not None and "help" in self._prompts:
+                self.learn_help(self._prompts["help"], self._ollama, names=names)
+            else:
+                for name in names:
+                    self._receive(self._exchange(f"help {name}"), f"help {name}")
+            self._publish_commands()
+        elif branch in {"areas", "who"}:
+            self._receive(self._exchange(branch), branch)
+        else:
+            lines = self._observe_room(self._exchange("look"))
+            self._send_room_prompts(lines, names=None if branch == "look" else (branch,))
+        logger.info("Bootstrap refresh finished: branch=%s; %s", branch, WorldKnowledge.summary(self.knowledge))
+        return self.knowledge
+
+    def _enrich(self, name, response, **kwargs):
+        return self.observations.enrich(name, response, origin=self._origin, **kwargs)
+
     def _notify_progress(self) -> None:
         if self.on_progress is not None:
             self.on_progress()
 
     def _exchange(self, command: str) -> list[str]:
         logger.info("Bootstrap requesting %r.", command)
-        lines = BootstrapExchange(self.channel, self.observations, validate=self.validate if self._bound else None).exchange(command)
+        lines = BootstrapExchange(self.channel, self.observations, validate=self.validate if self._bound else None, origin=self._origin).exchange(command)
         logger.info("Bootstrap reply to %r: lines=%d prompt=%r preview=%r.", command, len(lines), getattr(self.channel, "last_prompt", ""), [line[:200] for line in lines[:3]])
         return lines
 
     def _receive(self, lines: list[str], command: str, *, complete: bool = True, source_ids=()):
-        record = self.observations.receive(lines, command, origin="bootstrap", prompt=getattr(self.channel, "last_prompt", ""), allow_partial_room=True, complete=complete, source_ids=source_ids)
+        record = self.observations.receive(lines, command, origin=self._origin, prompt=getattr(self.channel, "last_prompt", ""), allow_partial_room=True, complete=complete, source_ids=source_ids)
         if command == "commands":
             logger.info("Bootstrap parsed %d available commands: %s.", len(record.payload.get("available", [])), record.payload.get("available", []))
         progress = self.memory.session.bootstrap
-        if complete and progress.status == "collecting":
+        if complete and progress.status == "collecting" and self._origin == "bootstrap":
             if command == "commands":
                 progress.stages["commands"] = bool(record.payload["available"])
             elif command == "areas":
@@ -162,7 +222,7 @@ class Bootstrapper:
         try:
             request = _commands_submission(prompt, "\n".join(lines)).to_request()
         except ValueError as exc:
-            self.observations.enrich("commands", "", source_id=source.observation_id, error=str(exc))
+            self._enrich("commands", "", source_id=source.observation_id, error=str(exc))
             return CommandLesson(prompt={}, response="", commands=names, error=str(exc))
         try:
             response = KeepaliveCompletion(client, self.keepalive).complete(request)
@@ -170,7 +230,7 @@ class Bootstrapper:
         except OllamaError as exc:
             response = ""
             error = str(exc)
-        self.observations.enrich("commands", response, source_id=source.observation_id, error=error)
+        self._enrich("commands", response, source_id=source.observation_id, error=error)
         return CommandLesson(prompt=request, response=response, commands=names, error=error)
 
     def learn_categories(self, prompt: Prompt, client: OllamaClient) -> CategoryLesson:
@@ -188,7 +248,7 @@ class Bootstrapper:
         try:
             request = _submission(prompt, "\n".join(lines), "{categories}").to_request()
         except ValueError as exc:
-            self.observations.enrich("categories", "", source_id=source.observation_id, error=str(exc))
+            self._enrich("categories", "", source_id=source.observation_id, error=str(exc))
             return CategoryLesson(prompt={}, response="", error=str(exc))
         try:
             response = KeepaliveCompletion(client, self.keepalive).complete(request)
@@ -200,7 +260,7 @@ class Bootstrapper:
         parsed, _parse_error = lesson.parsed_categories()
         if parsed:
             self._remember_categories(parsed)
-        self.observations.enrich("categories", response, source_id=source.observation_id, error=error or _parse_error, applied=bool(parsed))
+        self._enrich("categories", response, source_id=source.observation_id, error=error or _parse_error, applied=bool(parsed))
         return lesson
 
     def learn_help(self, prompt: Prompt, client: OllamaClient, names: list[str] | None = None, on_lesson=None) -> list[HelpLesson]:
@@ -236,7 +296,7 @@ class Bootstrapper:
                 if category:
                     self.knowledge.remember_command(name, category=category)
             parsed, parse_error = lesson.parsed_help()
-            self.observations.enrich(f"help {name}", lesson.response, source_id=source.observation_id, error=lesson.error or parse_error, applied=parsed is not None)
+            self._enrich(f"help {name}", lesson.response, source_id=source.observation_id, error=lesson.error or parse_error, applied=parsed is not None)
             lessons.append(lesson)
             if on_lesson is not None:
                 on_lesson(lesson)
@@ -341,10 +401,10 @@ class Bootstrapper:
         if observation.room.name and not observation.complete and self.memory.session.command_available("exits"):
             logger.info("Look omitted its exits section; requesting the observed exits command.")
             journal = self.memory.session.evidence
-            look = journal.append("server_response", origin="bootstrap", command="look", lines=lines, payload={"complete": True, "prompt": self.channel.last_prompt})
+            look = journal.append("server_response", origin=self._origin, command="look", lines=lines, payload={"complete": True, "prompt": self.channel.last_prompt})
             room_revision = (self.memory.session.room.room_id, self.memory.session.room.revision)
             exits_lines = self._exchange("exits")
-            exits = journal.append("server_response", origin="bootstrap", command="exits", lines=exits_lines, payload={"complete": True, "prompt": self.channel.last_prompt})
+            exits = journal.append("server_response", origin=self._origin, command="exits", lines=exits_lines, payload={"complete": True, "prompt": self.channel.last_prompt})
             sources = (look.observation_id, exits.observation_id)
             exit_rows = any(line.strip().split()[0].lower() in {"north", "east", "south", "west", "up", "down"} for line in exits_lines if line.strip()) or any(line.strip().lower() in {"none", "none.", "[none]", "[exits: none]"} for line in exits_lines)
             if exit_rows and any(match_output("exit_header", line.strip()) is not None for line in exits_lines) and room_revision == (self.memory.session.room.room_id, self.memory.session.room.revision):
@@ -356,7 +416,7 @@ class Bootstrapper:
             logger.warning("Bootstrap look is incomplete; full server reply: %r", lines)
         return lines
 
-    def _send_room_prompts(self, lines: list[str]) -> None:
+    def _send_room_prompts(self, lines: list[str], *, names=None) -> None:
         """Send the printed room as the user text of the room prompts."""
         if self._defer or self._ollama is None:
             return
@@ -366,7 +426,7 @@ class Bootstrapper:
             source = self._receive(lines, "look")
         observed_room_id = source.payload["visit"]["room_id"]
         observed_revision = source.payload["visit"]["revision"]
-        for name in _ROOM_PROMPTS:
+        for name in _ROOM_PROMPTS if names is None else names:
             prompt = self._prompts.get(name)
             if prompt is None:
                 continue
@@ -374,20 +434,20 @@ class Bootstrapper:
                 request = prompt.for_text(text).to_request()
             except ValueError as exc:
                 logger.warning("Room prompt %s was not sent: %s", name, exc)
-                self.observations.enrich(name, "", source_id=source.observation_id, error=str(exc))
+                self._enrich(name, "", source_id=source.observation_id, error=str(exc))
                 continue
             logger.info("Sending the room printout as the user prompt for %s.", name)
             try:
                 response = KeepaliveCompletion(self._ollama, self.keepalive).complete(request)
             except OllamaError as exc:
                 logger.warning("Room prompt %s failed: %s", name, exc)
-                self.observations.enrich(name, "", source_id=source.observation_id, error=str(exc))
+                self._enrich(name, "", source_id=source.observation_id, error=str(exc))
                 continue
             applied = False
             if name == "look":
                 applied = self._remember_look_items(response, room_id=observed_room_id, revision=observed_revision)
             room = self.memory.room_by_id(observed_room_id)
-            self.observations.enrich(name, response, source_id=source.observation_id, applied=applied, payload={"room_id": observed_room_id, "revision": observed_revision, "items": [asdict(item) for item in room.items] if applied and room is not None else []})
+            self._enrich(name, response, source_id=source.observation_id, applied=applied, payload={"room_id": observed_room_id, "revision": observed_revision, "items": [asdict(item) for item in room.items] if applied and room is not None else []})
 
     def _remember_look_items(self, response: str, *, room_id: str | None = None, revision: int | None = None) -> bool:
         """Store the look prompt's items on the session room.

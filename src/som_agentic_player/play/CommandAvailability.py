@@ -6,14 +6,14 @@ from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 from som_agentic_player.bootstrap.BootstrapExchange import BootstrapExchange
 
 
-def restore_commands(channel: CommandChannel, memory: WorkingMemory, knowledge: WorldKnowledge, *, on_prompt=None, validate=None) -> None:
+def restore_commands(channel: CommandChannel, memory: WorkingMemory, knowledge: WorldKnowledge, *, on_prompt=None, validate=None, request_prompt: bool = False) -> None:
     """Restore descriptions, then verify availability once for this logged-on session."""
     memory.session.clear_command_availability()
     knowledge.commands.replace(memory.command_knowledge.merged_with(knowledge.commands).records())
     memory.command_knowledge = knowledge.commands
     observations = ObservationPipeline(memory, knowledge)
     try:
-        lines = channel.read_until_prompt()
+        lines = BootstrapExchange(channel, observations, origin="restore").exchange("") if request_prompt else channel.read_until_prompt()
     except PlayError as exc:
         observations.receive(exc.lines, "login", origin="restore", complete=False)
         raise
