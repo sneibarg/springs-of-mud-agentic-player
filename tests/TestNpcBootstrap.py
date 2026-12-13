@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from som_agentic_player.bootstrap.Bootstrapper import Bootstrapper
 from som_agentic_player.channel.CommandChannel import CommandChannel
+from som_agentic_player.channel.PlayError import PromptTimeout
 from som_agentic_player.evidence.EvidenceHandoff import EvidenceHandoff
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
 from som_agentic_player.km.WorldFrameNames import WorldFrameNames
@@ -15,8 +16,12 @@ from tests.test_bootstrapper import _Clock, _ScriptedClient
 from tests.test_evidence_handoff import _Player
 
 
-def npc_bootstrap(*, defer=True, consider=True, room_lines=None, player_name="Player-account-Example"):
+def npc_bootstrap(*, defer=True, consider=True, heal=False, room_lines=None, player_name="Player-account-Example"):
     replies = {"commands": ["look        consider    " if consider else "look        "], "help look": ["LOOK", "Look around."], "help consider": ["CONSIDER", "Consider someone."], "areas": ["[1-5] Romy: Temple"], "who": ["[1 human Mag] Example the agent", "[1 human Mag] Friend the visitor", "Players found: 2"], "look": room_lines if room_lines is not None else ["Temple", "[Exits: none]", "A healer is here.", "A goblin is here.", "Baker is here.", "Example is here.", "Friend is here."], "consider healer": ["I don't think Mota would approve.", "Don't even think about it."], "consider goblin": ["You can kill a goblin naked and weaponless."], "consider baker": ["The shopkeeper wouldn't like that.", "Don't even think about it."]}
+    if heal:
+        replies["commands"][0] += "heal        "
+        replies["help heal"] = ["HEAL", "List healer services."]
+        replies["heal"] = ["The healer says 'I offer the following spells:'", "  light: cure light wounds      10 gold", " Type heal <type> to be healed."]
     client = _ScriptedClient(["<10hp 10m 10mv>"], replies)
     clock = _Clock()
     player = _Player()
@@ -26,6 +31,103 @@ def npc_bootstrap(*, defer=True, consider=True, room_lines=None, player_name="Pl
 
 
 class TestNpcBootstrap(unittest.TestCase):
+    def test_safe_room_healer_is_identified_by_a_free_service_menu_in_both_modes(self):
+        for defer in (True, False):
+            with self.subTest(defer=defer):
+                bootstrap, client, player = npc_bootstrap(defer=defer, heal=True, room_lines=["By the Temple Altar", "[Exits: south up]", "(White Aura) A healer is here, selling spells.", "Friend is here."])
+                client._replies["consider healer"] = ["Not in this room.", "Don't even think about it."]
+                knowledge = bootstrap.bootstrap()
+                healer = next(being for being in bootstrap.memory.current_beings() if being.kind != "player")
+                self.assertEqual((healer.consider_mark, healer.npc_type, healer.attackable), ("room", "healer", False))
+                self.assertEqual(client.sent[-2:], ["consider healer", "heal"])
+                self.assertEqual((len(knowledge.mobiles), len(knowledge.npcs)), (0, 1))
+                self.assertIn("0 mobiles, 1 npcs", knowledge.summary(knowledge))
+                journal = bootstrap.memory.session.evidence
+                service = journal.records[-1]
+                self.assertEqual(service.command, "heal")
+                self.assertIn(service.observation_id, bootstrap.memory.session.bootstrap.required_ids)
+                plan = KmEvidenceAdapter(player.name).plan(service, journal)
+                self.assertEqual(plan.status, "mapped")
+                forms = "\n".join(plan.expressions)
+                self.assertIn("(som-consider-mark (room)) (som-npc-type (healer))", forms)
+                names = WorldFrameNames.from_memory(player.name, bootstrap.memory)
+                self.assertIn(names.npc(healer.being_id, healer.name), forms)
+                self.assertNotIn(names.mobile(healer.being_id), forms)
+                handoff = EvidenceHandoff(bootstrap.memory, player, validate=lambda: None)
+                for attempt in range(10):
+                    handoff.tick(reason="bootstrap")
+                    if bootstrap.memory.session.bootstrap.status == "complete":
+                        break
+                self.assertEqual(bootstrap.memory.session.bootstrap.status, "complete")
+                bootstrap._receive(client._replies["look"], "look")
+                self.assertEqual((len(knowledge.mobiles), len(knowledge.npcs)), (0, 1))
+                restored = WorkingMemory.from_json(json.loads(json.dumps(bootstrap.memory.to_review())))
+                restored.observe_commands(["kill"])
+                engine = GameplayEngine(bootstrap.channel, restored, knowledge, None)
+                self.assertEqual(engine._accepted("kill healer"), "")
+                self.assertEqual(engine._readings(), [])
+
+    def test_room_refusal_alone_does_not_turn_a_mobile_into_a_healer(self):
+        for heal, response in ((False, []), (True, ["You can't do that here."]), (True, ["The healer says 'I offer the following spells:'"])):
+            with self.subTest(heal=heal, response=response):
+                bootstrap, client, player = npc_bootstrap(heal=heal, room_lines=["Temple", "[Exits: none]", "A healer is here."])
+                client._replies["consider healer"] = ["Not in this room.", "Don't even think about it."]
+                client._replies["heal"] = response
+                if len(response) == 1 and response[0].endswith("spells:'"):
+                    with self.assertRaises(PromptTimeout):
+                        bootstrap.bootstrap()
+                else:
+                    bootstrap.bootstrap()
+                healer = bootstrap.memory.current_beings()[0]
+                self.assertEqual((healer.consider_mark, healer.npc_type, healer.attackable), ("room", "", None))
+
+    def test_service_speaker_requires_unique_visible_identity(self):
+        for occupants, response in ((["A healer is here.", "A healer is here."], "The healer"), (["A healer is here."], "Someone"), (["A healer is here."], "Friend"), (["A healer is here."], "Unknown")):
+            with self.subTest(occupants=occupants, response=response):
+                bootstrap, client, player = npc_bootstrap(room_lines=["Temple", "[Exits: none]", *occupants, "Friend is here."])
+                bootstrap.bootstrap()
+                for being in bootstrap.memory.current_beings():
+                    if being.kind != "player":
+                        being.consider_mark = "room"
+                bootstrap.memory.session.pending_action = PendingAction("heal", room_id=bootstrap.memory.session.room.room_id)
+                bootstrap._receive([f"{response} says 'I offer the following spells:'", "Type heal <type> to be healed."], "heal")
+                self.assertFalse(any(being.npc_type == "healer" for being in bootstrap.memory.current_beings()))
+
+    def test_service_probe_rejects_presence_changes_and_unknown_interleaved_text(self):
+        for extra in ("A rat arrives from the north.", "An inexplicable shimmer appears."):
+            with self.subTest(extra=extra):
+                bootstrap, client, player = npc_bootstrap(heal=True, room_lines=["Temple", "[Exits: none]", "A healer is here."])
+                client._replies["consider healer"] = ["Not in this room.", "Don't even think about it."]
+                client._replies["heal"].insert(1, extra)
+                bootstrap.bootstrap()
+                self.assertFalse(any(record.kind == "npc_service" for record in bootstrap.memory.session.evidence.records))
+                self.assertFalse(bootstrap.knowledge.npcs)
+
+    def test_selective_mobs_refresh_discovers_the_safe_room_healer(self):
+        bootstrap, client, player = npc_bootstrap(heal=True, room_lines=["Temple", "[Exits: none]", "A healer is here."])
+        bootstrap.memory.observe_commands(["look", "consider", "heal"])
+        client._replies["consider healer"] = ["Not in this room.", "Don't even think about it."]
+        bootstrap.bootstrap("mobs")
+        self.assertEqual(client.sent, ["who", "look", "consider healer", "heal"])
+        self.assertEqual(bootstrap.memory.current_beings()[0].npc_type, "healer")
+        self.assertEqual(bootstrap.memory.session.evidence.records[-1].origin, "bootstrap_refresh")
+
+    def test_room_change_during_service_probe_leaves_the_old_encounter_unclassified(self):
+        bootstrap, client, player = npc_bootstrap(heal=True, room_lines=["Temple", "[Exits: none]", "A healer is here."])
+        client._replies["consider healer"] = ["Not in this room.", "Don't even think about it."]
+        exchange = bootstrap._exchange
+
+        def moved(command):
+            lines = exchange(command)
+            if command == "heal":
+                bootstrap.memory.observe_room("New Room", exits=[], beings=[])
+            return lines
+
+        with patch.object(bootstrap, "_exchange", side_effect=moved):
+            bootstrap.bootstrap()
+        self.assertFalse(any(record.payload.get("npc_type") == "healer" for record in bootstrap.memory.session.evidence.records))
+        self.assertIsNone(bootstrap.memory.session.pending_action)
+
     def test_consider_reasons_and_trailers_preserve_marks_without_guessing_mota_service(self):
         cases = [("The shopkeeper wouldn't like that.", "shopkeeper", "shopkeeper"), ("I don't think Mota would approve.", "mota", ""), ("But they look so cute and cuddly...", "pet", "pet"), ("But a puppy looks so cute and cuddly...", "pet", "pet"), ("You don't own that monster.", "charmed", "charmed"), ("Not in this room.", "room", ""), ("Don't even think about it.", "refused", ""), ("You are too stunned to do that.", "refused", "")]
         for text, mark, npc_type in cases:

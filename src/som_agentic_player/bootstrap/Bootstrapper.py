@@ -1,6 +1,7 @@
 import json
 import logging
 import re
+from som_agentic_player.observe.HealerReader import healer_menu_speaker
 from dataclasses import asdict
 
 from typing import Callable, Iterable, Optional
@@ -213,6 +214,25 @@ class Bootstrapper:
             session.pending_action = None
             self.memory.checkpoint()
             logger.info("NPC discovery considered %s: mark=%s type=%s attackable=%s.", being.name, being.consider_mark or "unknown", being.npc_type or "unknown", being.attackable)
+        if captured == (session.room.room_id, session.room.revision):
+            self._discover_healer()
+
+    def _discover_healer(self) -> None:
+        session = self.memory.session
+        if not session.room.current or not session.room.presence_complete or not session.command_available("heal") or session.pending_action is not None:
+            return
+        if not any(being.kind != "player" and being.consider_mark in {"room", "mota"} and not being.npc_type for being in self.memory.current_beings()):
+            return
+        captured = (session.room.room_id, session.room.revision)
+        session.pending_action = PendingAction("heal", room_id=session.room.room_id)
+        self.memory.checkpoint()
+        lines = self._exchange("heal")
+        if captured == (session.room.room_id, session.room.revision) and healer_menu_speaker(lines):
+            self._receive(lines, "heal")
+        else:
+            session.evidence.append("server_response", origin=self._origin, command="heal", lines=lines, payload={"complete": True, "prompt": getattr(self.channel, "last_prompt", ""), "classification_applied": False})
+        session.pending_action = None
+        self.memory.checkpoint()
 
     def _enrich(self, name, response, **kwargs):
         return self.observations.enrich(name, response, origin=self._origin, **kwargs)

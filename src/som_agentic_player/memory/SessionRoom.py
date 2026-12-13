@@ -15,6 +15,7 @@ class SessionRoom:
     room_id: str = field(default_factory=lambda: "Room-" + uuid4().hex)
     provisional: bool = True
     exit_records: list[RoomExit] = field(default_factory=list)
+    safe_room: bool | None = None
 
     @property
     def exits(self) -> list[str]:
@@ -34,7 +35,12 @@ class SessionRoom:
             self.items = list(items)
 
     def to_review(self) -> dict:
-        return {"name": self.name, "description": self.description, "exits": self.exits, "items": [asdict(item) for item in self.items], "room_id": self.room_id, "provisional": self.provisional, "exit_records": [asdict(entry) for entry in self.exit_records]}
+        return {"name": self.name, "description": self.description, "exits": self.exits, "items": [asdict(item) for item in self.items], "room_id": self.room_id, "provisional": self.provisional, "exit_records": [asdict(entry) for entry in self.exit_records], "safe_room": self.safe_room}
+
+    def observe_safety(self, safe: bool) -> None:
+        if not isinstance(safe, bool):
+            raise ValueError("Room safety must be an observed boolean")
+        self.safe_room = safe
 
     def item_selector(self, item_id: str, keyword: str) -> str:
         """Resolve one observed object ID to its visible ROM-style ordinal selector."""

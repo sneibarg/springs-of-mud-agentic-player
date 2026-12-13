@@ -1,5 +1,9 @@
 # Testing
 
+`tests.TestSafeRoomBootstrap` verifies consider-before-heal publication in both defer modes, safety without heal, immutable earlier room snapshots, checkpoint/legacy defaults, repeated looks, non-room verdicts, unbound/partial/stale/interleaved replies, explicit nullable boolean mapping, and rejection of malformed/model safety. The actual-KM integration suite exports the generated room flag and evaluates safe-room needs-evidence and area queries with an explicit test area link.
+
+Safe-room cases in `tests.TestNpcBootstrap` cover service-menu discovery in both defer modes, selective mobs refresh, unchanged refusal reasons, readable NPC frames, combat-index removal, summary correction, repeated look/checkpoint retention, absent/partial menus, duplicate/hidden/player/unknown speakers, room changes, interleaved events, and accepted handoff. The actual-KM suite also exports a safe-room healer with its confirmed service type and empty combat index.
+
 Room-review regressions in `tests.TestBootstrapServerReplies` and `tests.TestEvidenceReview` reproduce a large command/help catalog obscuring look details. They verify complete model text and source ancestry, server room/player authority despite conflicting model fields, explicit item-only application, preserved command enrichment, and nonmutating inspection of legacy checkpoints.
 
 `tests.TestNpcBootstrap` covers raw and model-enriched server consider discovery, protected reasons and trailers, all normal verdicts, player exclusion, ambiguous targets, missing roster/command/room prerequisites, room changes during a request, selective refresh, checkpoint reconstruction, meaningful NPC symbols, protected index removal, and later reclassification. Run `.venv/Scripts/python.exe -m unittest tests.TestNpcBootstrap`. The opt-in actual-KM integration suite also projects a bootstrap into `Som-Npc` assertions and verifies the real `Som-Npc-View` attackable, unattackable, and needs-evidence conclusions.

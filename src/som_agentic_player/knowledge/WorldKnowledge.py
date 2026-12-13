@@ -207,6 +207,18 @@ class WorldKnowledge:
     def remember_npc(self, being: BeingRecord) -> None:
         self.npcs[self._being_key(being)] = being
 
+    def classify_being(self, name: str, room_name: str, attackable: bool | None) -> None:
+        if attackable is None:
+            return
+        key = f"{_key(room_name)}|{_key(name)}"
+        record = self.mobiles.get(key) or self.npcs.get(key)
+        if record is None:
+            return
+        self.mobiles.pop(key, None)
+        self.npcs.pop(key, None)
+        kind = "mobile" if attackable else "npc"
+        (self.mobiles if attackable else self.npcs)[key] = replace(record, kind=kind)
+
     def remember_command(self, name: str, *, category: str = "", help_text: str = "") -> KnownCommand:
         """Learn a description; availability is observed separately on the session."""
         return self.commands.remember(name, category=category, help_text=help_text)

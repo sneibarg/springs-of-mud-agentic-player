@@ -25,6 +25,10 @@ Existing KM exports retain their old revision symbols until an explicit cleanup 
 
 Command plans publish descriptions indexed by freshly observed availability; help does not grant availability. Area lists do not prove exploration. Complete room evidence establishes explored rooms and directed exit observations, retaining duplicates by ID. Historical sightings become mobile records with explicit player classification where known. Current tactical readings are distinct, encounter/visit-bound frames.
 
+A server consider room refusal captures the current explored room in `room_updates` with `safe_room=true`. Projection replaces `som-safe-room` on that existing readable room frame and retains its map/index relationships. Explicit observed booleans map to `t`/`f`; unknown flags produce no safety assertion. Model and malformed safety values cannot alter the projection. Replay uses the captured record, so an older room observation cannot acquire a later safety finding.
+
+Server `npc_service` records capture a bound, complete bare-heal menu identifying one visible nonplayer after a room/Mota refusal. They carry the identified target, confirmed healer type, and captured visit/beings through the same world projection as considers. They do not project generic combat/progress fields. The original consider mark remains unchanged; confirmed healers leave the mobile and tactical-reading indexes while retaining their readable NPC assertion.
+
 A route destination is withheld unless its destination room has been observed and both door prerequisite flags are explicitly assessed. Runtime None is unknown; KM omission must not silently turn it into no required action. Direction and known flags can still be expressed as a partial plan.
 
 Complete server experience observations can replace a concrete known encounter's som-mobile-experience and som-mobile-experience-level. The producer requires an unambiguous current nonplayer death/gain association and known character level; unattributed gains stay local. The adapter validates server provenance, an indexed encounter, integer yield, and positive integer level. Historical yield does not promise another gain.

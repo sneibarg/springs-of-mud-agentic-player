@@ -112,6 +112,22 @@ class TestKmRequestIntegration(unittest.TestCase):
         npc_view = goal_view_frame(player, "npc-classification", npc_journal.stream_id)
         npc_queries = [now_has(npc_view, [("instance-of", "Som-Npc-View")]), f"(the som-unattackable of {npc_view})", f"(the som-attackable of {npc_view})", f"(the som-npc-needs-evidence of {npc_view})", f"(the som-known-mobile of *{player})", PlayerSituation.query(player)]
         scenarios.append({"label": "bootstrap-npc-classification", "expressions": npc_forms + npc_queries})
+        safe_lesson, safe_client, safe_player = npc_bootstrap(player_name=player, heal=True, room_lines=["By the Temple Altar", "[Exits: south up]", "A healer is here, selling spells."])
+        safe_client._replies["consider healer"] = ["Not in this room.", "Don't even think about it."]
+        safe_lesson.bootstrap()
+        safe_journal = safe_lesson.memory.session.evidence
+        safe_adapter = KmEvidenceAdapter(player)
+        safe_forms = [expression for record in safe_journal.records for expression in safe_adapter.plan(record, safe_journal).expressions]
+        safe_being = safe_lesson.memory.current_beings()[0]
+        safe_names = WorldFrameNames.from_memory(player, safe_lesson.memory)
+        safe_healer = safe_names.npc(safe_being.being_id, safe_being.name)
+        scenarios.append({"label": "safe-room-healer", "expressions": safe_forms + [f"(the som-known-mobile of *{player})", f"(the som-known-npc of *{player})", PlayerSituation.query(player)]})
+        safe_room = safe_names.room(safe_lesson.memory.session.room.room_id)
+        safe_area = area_frame(player, "Temple")
+        safe_missing_view = goal_view_frame(player, "safe-room-unlinked", safe_journal.stream_id)
+        safe_area_view = goal_view_frame(player, "safe-room-area", safe_journal.stream_id)
+        safe_queries = [now_has(safe_missing_view, [("instance-of", "Som-Safe-Room-View")]), f"(the som-safe-room-needs-evidence of {safe_missing_view})", now_has(safe_room, [("som-room-in-area", safe_area)]), now_has(safe_area_view, [("instance-of", "Som-Safe-Room-View"), ("som-safe-room-area", safe_area)]), f"(the som-safe-room-in-area of {safe_area_view})", f"(the som-safe-area of {safe_area_view})", f"(the som-safe-room-needs-evidence of {safe_area_view})"]
+        scenarios.append({"label": "safe-room-queries", "expressions": safe_queries})
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / "requests.json"
             data.write_text(json.dumps({"player": player, "scenarios": scenarios}), encoding="utf-8")
@@ -188,6 +204,16 @@ class TestKmRequestIntegration(unittest.TestCase):
         self.assertEqual(saved_npcs.frame(healer).scalar("som-consider-mark").value, "mota")
         self.assertEqual(saved_npcs.frame(baker).scalar("som-npc-type").value, "shopkeeper")
         self.assertTrue(healer.startswith("*som-npc-a-healer--"))
+        self.assertEqual(by_name["safe-room-healer"][-3]["answer"], "((:seq))")
+        self.assertEqual(by_name["safe-room-healer"][-2]["answer"], f"((:seq {safe_healer}))")
+        saved_safe = PlayerSituation.from_text(player, answers("safe-room-healer")[-1].text)
+        self.assertEqual(saved_safe.frame(safe_healer).scalar("som-consider-mark").value, "room")
+        self.assertEqual(saved_safe.frame(safe_healer).scalar("som-npc-type").value, "healer")
+        self.assertEqual(saved_safe.frame(safe_room).scalar("som-safe-room").value, "t")
+        self.assertEqual(by_name["safe-room-queries"][1]["answer"], f"((:seq {safe_room}))")
+        self.assertEqual(by_name["safe-room-queries"][-3]["answer"], f"((:seq {safe_room}))")
+        self.assertEqual(by_name["safe-room-queries"][-2]["answer"], f"((:seq {safe_area}))")
+        self.assertEqual(by_name["safe-room-queries"][-1]["answer"], "((:seq))")
         for label, author, levels in (("readable-area", "Romy", "1-5"), ("readable-area-cleared", "", "")):
             exported = answers(label)[-1].text
             self.assertIn(area_frame(player, "In the Air"), exported)

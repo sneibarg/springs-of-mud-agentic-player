@@ -4,10 +4,12 @@ import logging
 from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.observe.HelpReader import parse_command_names, parse_help
 from som_agentic_player.observe.MemoryObservation import apply_room_observation, observe_line, parse_score
+from som_agentic_player.observe.HealerReader import healer_menu_speaker, visible_healer
 from som_agentic_player.observe.WorldReader import parse_areas, parse_room, parse_who
 from som_agentic_player.observe.OutcomeObservation import OutcomeObservation
 from som_agentic_player.observe.GameEventObservation import GameEventObservation
 from som_agentic_player.observe.OutputFrame import OutputFrame
+from som_agentic_player.memory.ConsiderOpponent import parse_consider
 
 _DIRECTIONS = {"north", "south", "east", "west", "up", "down"}
 logger = logging.getLogger(__name__)
@@ -66,6 +68,8 @@ class ObservationPipeline:
             self.memory.session.last_prompt = prompt
         kind = "observation"
         payload = {}
+        service_id = ""
+        safety_room_id = ""
         if command == "login":
             self.knowledge.login_lines = list(lines)
             kind = "login"
@@ -104,6 +108,10 @@ class ObservationPipeline:
             fold_lines = [line for line, event in zip(lines, evaluated) if event["kind"] in {"room_output", "command_output", "unclassified", "presence", "blank"}]
             self._fold(fold_lines, command)
             events.apply(evaluated)
+            if command.startswith("consider ") and all(event["kind"] in {"command_output", "blank"} for event in evaluated):
+                safety_room_id = self._observe_room_safety(command, fold_lines)
+            if command == "heal" and not any(event["kind"] not in {"command_output", "blank"} for event in evaluated):
+                service_id = self._observe_healer(lines)
             state_lines = [line for line, event in zip(lines, evaluated) if event["kind"] == "outcome" and not event["superseded_by_room"]]
             OutcomeObservation(self.memory).receive(output, command, raw, ambiguous=any(event["kind"] in {"arrival", "departure", "combat", "unclassified"} or event["kind"] == "outcome" and event["superseded_by_room"] for event in evaluated), state_lines=state_lines)
         else:
@@ -122,6 +130,9 @@ class ObservationPipeline:
             pending = self.memory.session.pending_action
             if command.startswith("consider "):
                 payload["target_id"] = pending.target_id if pending is not None else ""
+        if service_id:
+            kind = "npc_service"
+            payload = {"visit": self.memory.session.room.to_review(), "target_id": service_id, "npc_type": "healer"}
         score = parse_score(lines) if kind == "observation" else None
         if score is not None:
             kind = "score"
@@ -133,10 +144,12 @@ class ObservationPipeline:
             reading = self.memory.consider_for_id(target.being_id) if target is not None else None
             payload["target_id"] = target.being_id if target is not None else ""
             payload["reading"] = asdict(reading) if reading is not None else None
-        if kind in {"room", "consider", "observation", "score"}:
+        if kind in {"room", "consider", "npc_service", "observation", "score"}:
             # Capture the original edge after confirmed movement/refusal, not just the destination.
             origin_room = self.memory.room_by_id(origin_room_id) if origin_room_id else None
             payload["room_updates"] = [origin_room.to_review()] if origin_room is not None else []
+            if safety_room_id and safety_room_id != origin_room_id:
+                payload["room_updates"].append(self.memory.room_by_id(safety_room_id).to_review())
             beings = self.memory.current_beings()
             payload["beings"] = [asdict(being) for being in beings]
             payload["fresh_considers"] = {being.being_id: reading.outlook for being in beings if being.being_id in self.memory.session.room.fresh and (reading := self.memory.consider_for_id(being.being_id)) is not None}
@@ -222,6 +235,7 @@ class ObservationPipeline:
                     if reading.consider_mark in {"shopkeeper", "mota", "pet", "charmed", "mobile"}:
                         being.npc_type = reading.npc_type
                         being.attackable = reading.consider_mark == "mobile"
+                    self.knowledge.classify_being(being.name, being.room_name, being.attackable)
                 self.memory.session.room.fresh.discard(being.being_id)
                 if any(line.strip().lower() == "they're not here." for line in lines):
                     self.memory.session.room.occupant_ids.remove(being.being_id)
@@ -229,6 +243,36 @@ class ObservationPipeline:
                     self.memory.session.combat.retain_present(set(self.memory.session.room.occupant_ids))
                 if reading.estimated:
                     self.memory.session.room.note_consider(being.being_id)
+
+    def _observe_room_safety(self, command: str, lines: list[str]) -> str:
+        visit = self.memory.session.room
+        pending = self.memory.session.pending_action
+        if not visit.current or not visit.presence_complete or pending is None or pending.command != command or pending.room_id != visit.room_id:
+            return ""
+        target = self.memory.being_by_id(pending.target_id)
+        if target is None or target not in self.memory.current_beings():
+            return ""
+        reading = parse_consider(command.partition(" ")[2], lines, kind=target.kind)
+        room = self.memory.room_by_id(visit.room_id)
+        if reading.consider_mark != "room" or room is None:
+            return ""
+        room.observe_safety(True)
+        logger.info("Consider established safe room %s (%s).", room.name, room.room_id)
+        return room.room_id
+
+    def _observe_healer(self, lines: list[str]) -> str:
+        visit = self.memory.session.room
+        pending = self.memory.session.pending_action
+        if not visit.current or not visit.presence_complete or pending is None or pending.command != "heal" or pending.room_id != visit.room_id:
+            return ""
+        healer = visible_healer(self.memory, healer_menu_speaker(lines))
+        if healer is not None and healer.consider_mark in {"room", "mota"} and healer.npc_type in {"", "healer"}:
+            healer.npc_type = "healer"
+            healer.attackable = False
+            visit.fresh.discard(healer.being_id)
+            self.knowledge.classify_being(healer.name, healer.room_name, False)
+            return healer.being_id
+        return ""
 
     def _observe_room(self, lines: list[str], *, new_visit: bool = False, connect_from: str = "", direction: str = "", allow_partial: bool = False) -> None:
         first_line = next((line.strip() for line in lines if line.strip()), "")
@@ -248,6 +292,8 @@ class ObservationPipeline:
                 self.knowledge.remember_npc(being)
             for player in observation.players_present:
                 self.knowledge.note_player_seen(player.name, observation.room.name)
+            for being in self.memory.current_beings():
+                self.knowledge.classify_being(being.name, being.room_name, being.attackable)
 
     def _observe_score(self, lines: list[str]) -> None:
         score = parse_score(lines)

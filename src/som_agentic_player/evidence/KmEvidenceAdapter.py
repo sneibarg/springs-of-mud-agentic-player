@@ -45,7 +45,7 @@ class KmEvidenceAdapter:
             commands = CommandList()
             commands.replace(state["commands"].records())
             state["commands"] = commands
-        if record.kind in {"room", "consider", "observation", "score"}:
+        if record.kind in {"room", "consider", "npc_service", "observation", "score"}:
             state["rooms"] = state["rooms"].copy()
             state["mobiles"] = state["mobiles"].copy()
             state["npcs"] = state["npcs"].copy()
@@ -85,7 +85,7 @@ class KmEvidenceAdapter:
                     missing.append("Room item enrichment does not establish gear ownership or an assessed opportunity")
             elif record.kind == "listed_areas":
                 forms, missing = self._areas(record, state)
-            elif record.kind in {"room", "consider", "observation", "score"}:
+            elif record.kind in {"room", "consider", "npc_service", "observation", "score"}:
                 forms, missing = self._world(record, state)
                 if record.kind == "score":
                     missing.append("Score/progress projection belongs to the inference request contract")
@@ -196,6 +196,9 @@ class KmEvidenceAdapter:
             rooms.append(payload["room"])
         for room in rooms:
             identifier = required_text(room, "room_id")
+            safety = room.get("safe_room")
+            if safety is not None and (not isinstance(safety, bool) or record.source != "server"):
+                raise ValueError("Room safety requires a server-observed boolean")
             if record.kind != "room" and identifier not in state["rooms"]:
                 missing.append("Historical snapshots cannot establish an explored room")
                 continue
@@ -223,7 +226,10 @@ class KmEvidenceAdapter:
                     elif destination:
                         missing.append(f"Exit {entry['exit_id']} destination withheld until room and door prerequisites are assessed")
                     forms.append(now_has(subject, pairs))
-                forms.append(now_has(room_subject, [("instance-of", "Som-Explored-Room"), ("som-place-name", km_string(required_text(room, "name"))), ("som-room-exit", seq(exits))]))
+                pairs = [("instance-of", "Som-Explored-Room"), ("som-place-name", km_string(required_text(room, "name"))), ("som-room-exit", seq(exits))]
+                if isinstance(room.get("safe_room"), bool):
+                    pairs.append(("som-safe-room", boolean(room["safe_room"])))
+                forms.append(now_has(room_subject, pairs))
             forms.append(now_has(player_frame(self.player_name), [("som-explored-room", seq(names.room(identifier) for identifier in state["rooms"]))]))
         beings = payload.get("beings", [])
         for being in beings:

@@ -3,6 +3,7 @@ from uuid import uuid4
 from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.observe.MemoryObservation import observe_line
 from som_agentic_player.observe.OutputFrame import OutputFrame
+from som_agentic_player.observe.HealerReader import healer_menu_line, healer_menu_speaker
 
 
 # Priority resolves semantic ambiguity; OutputFrame retains every overlapping match.
@@ -24,6 +25,7 @@ class GameEventObservation:
         frame = OutputFrame(lines) if frame is None else frame
         events = []
         snapshot = any(match_output("exit_header", line.strip()) is not None for line in lines)
+        healer_menu = command == "heal" and bool(healer_menu_speaker(lines))
         actors = sorted({being.name for being in self.memory.current_beings()} | {player.name for player in self.knowledge.players.values()}, key=len, reverse=True)
         for index, line in enumerate(lines):
             text = line.strip()
@@ -34,6 +36,8 @@ class GameEventObservation:
                 # Room objects are indented by the server; their descriptions can contain action verbs.
                 event["kind"] = "room_output"
             elif command.startswith("consider ") and any(name.startswith("consider_") for name in frame.matches[index]):
+                event["kind"] = "command_output"
+            elif healer_menu and healer_menu_line(line):
                 event["kind"] = "command_output"
             elif not snapshot and (speech := frame.matches[index].get("named_speech")) is not None and any(player.name.casefold() == speech["actor"].casefold() for player in self.knowledge.players.values()):
                 event.update(kind="utterance", channel="immtalk", **speech)
