@@ -314,6 +314,8 @@ class GameplayEngine:
             target = self.memory.resolve_current_being(command.partition(" ")[2])
             if target is None or target.kind not in {"mobile", "npc"}:
                 return ""
+            if verb == "kill" and target.attackable is False:
+                return ""
         return command
 
     def _leave(self) -> str:
@@ -327,7 +329,7 @@ class GameplayEngine:
     def _readings(self) -> list[MobileReading]:
         found = []
         for being in self.memory.current_beings():
-            if being.kind != "mobile":
+            if being.kind not in {"mobile", "npc"} or being.attackable is False:
                 continue
             consider = self.memory.consider_for_id(being.being_id)
             fresh = being.being_id in self.memory.session.room.fresh

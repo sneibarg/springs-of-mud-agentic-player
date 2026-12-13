@@ -16,7 +16,7 @@ class EvidenceProjection:
         self.prefixes = [[] for stream in self.streams]
         self.stream_index = 0
         self.prior = {}
-        self.state = {"commands": CommandList(), "available": None, "command_rows": {}, "command_index": None, "areas": {}, "rooms": {}, "mobiles": {}, "sources": {}}
+        self.state = {"commands": CommandList(), "available": None, "command_rows": {}, "command_index": None, "areas": {}, "rooms": {}, "mobiles": {}, "sources": {}, "room_names": {}, "mobile_names": {}, "npcs": {}}
         self.map_record = map_record
         self.last_plan = None
         self.fingerprint = ""

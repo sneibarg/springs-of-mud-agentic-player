@@ -1,10 +1,12 @@
 import json
 import logging
+import re
 from dataclasses import asdict
 
 from typing import Callable, Iterable, Optional
 
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
+from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.net.rest.KmClient import KmError
 from som_agentic_player.net.rest.OllamaClient import OllamaClient, OllamaError
 from som_agentic_player.bootstrap.CategoryLesson import CategoryLesson
@@ -55,6 +57,7 @@ class Bootstrapper:
         self.on_progress = on_progress
         self._bound = False
         self._origin = "bootstrap"
+        self._npc_roster_ready = False
         self.observations = ObservationPipeline(self.memory, self.knowledge, agent_character_names=self.agent_character_names, self_character=self.self_character)
         self._room_evidence = None
         self.keepalive = SessionKeepalive(self.channel, self.observations, validate=self._validate_connection)
@@ -115,6 +118,7 @@ class Bootstrapper:
             look_lines = self._observe_room(look_lines)
             if not self._defer:
                 self._send_room_prompts(look_lines)
+            self._consider_mobiles()
             progress.finish_collection()
             logger.info("Bootstrap collection finished: status=%s stages=%s required=%d; %s", progress.status, progress.stages, len(progress.required_ids), WorldKnowledge.summary(self.knowledge))
             self._notify_progress()
@@ -171,10 +175,44 @@ class Bootstrapper:
         elif branch in {"areas", "who"}:
             self._receive(self._exchange(branch), branch)
         else:
+            if branch in {"look", "mobs"} and self.memory.session.command_available("consider"):
+                self._receive(self._exchange("who"), "who")
             lines = self._observe_room(self._exchange("look"))
             self._send_room_prompts(lines, names=None if branch == "look" else (branch,))
+            if branch in {"look", "mobs"}:
+                self._consider_mobiles()
         logger.info("Bootstrap refresh finished: branch=%s; %s", branch, WorldKnowledge.summary(self.knowledge))
         return self.knowledge
+
+    def _consider_mobiles(self) -> None:
+        session = self.memory.session
+        if not session.room.current or not session.room.presence_complete or not self._npc_roster_ready or not session.command_available("consider") or session.pending_action is not None:
+            return
+        captured = (session.room.room_id, session.room.revision)
+        beings = list(self.memory.current_beings())
+        words = {being.being_id: [word.lower() for word in re.findall(r"[A-Za-z][A-Za-z'-]*", being.name)] for being in beings}
+        for being in beings:
+            if being.kind == "player" or being.name.lower() == self.self_character.lower():
+                continue
+            if captured != (session.room.room_id, session.room.revision) or being not in self.memory.current_beings():
+                break
+            target = next((word for word in words[being.being_id] if word not in {"a", "an", "the", "some"} and sum(any(candidate.startswith(word) for candidate in tokens) for tokens in words.values()) == 1), "")
+            if not target:
+                logger.info("NPC discovery left %s unresolved: no unambiguous visible target keyword.", being.name)
+                continue
+            command = "consider " + target
+            session.pending_action = PendingAction(command, target_id=being.being_id, room_id=session.room.room_id)
+            self.memory.checkpoint()
+            lines = self._exchange(command)
+            if captured != (session.room.room_id, session.room.revision) or being not in self.memory.current_beings():
+                self.observations.receive(lines, command, origin=self._origin, complete=False)
+                session.pending_action = None
+                self.memory.checkpoint()
+                break
+            self._receive(lines, command)
+            session.pending_action = None
+            self.memory.checkpoint()
+            logger.info("NPC discovery considered %s: mark=%s type=%s attackable=%s.", being.name, being.consider_mark or "unknown", being.npc_type or "unknown", being.attackable)
 
     def _enrich(self, name, response, **kwargs):
         return self.observations.enrich(name, response, origin=self._origin, **kwargs)
@@ -191,6 +229,8 @@ class Bootstrapper:
 
     def _receive(self, lines: list[str], command: str, *, complete: bool = True, source_ids=()):
         record = self.observations.receive(lines, command, origin=self._origin, prompt=getattr(self.channel, "last_prompt", ""), allow_partial_room=True, complete=complete, source_ids=source_ids)
+        if command == "who":
+            self._npc_roster_ready = complete and bool(record.payload.get("players"))
         if command == "commands":
             logger.info("Bootstrap parsed %d available commands: %s.", len(record.payload.get("available", [])), record.payload.get("available", []))
         progress = self.memory.session.bootstrap

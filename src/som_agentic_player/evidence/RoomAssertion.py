@@ -1,20 +1,23 @@
-from som_agentic_player.km.KmSyntax import frame, km_string, now_has, player_frame, seq, token
+from som_agentic_player.km.KmSyntax import km_string, now_has, player_frame, seq, token
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 
 
 def room_assertions(player_name: str, rooms) -> list[str]:
     """KM expressions for explored rooms, ready for the player assertions route."""
     forms = []
     subjects = []
+    names = WorldFrameNames(player_name)
     for room in rooms:
         if not room.room_id or not str(room.name).strip():
             raise ValueError("An explored room needs an id and a name")
-        room_subject = frame(player_name, "room", room.room_id)
+        names.room_names.setdefault(room.room_id, room.name)
+        room_subject = names.room(room.room_id)
         subjects.append(room_subject)
         exits = []
         for entry in room.exit_records:
             if not entry.active:
                 continue
-            subject = frame(player_name, "exit", entry.exit_id)
+            subject = names.exit("", entry.exit_id, entry.direction, room.room_id)
             exits.append(subject)
             forms.append(now_has(subject, [("instance-of", "Som-Room-Exit"), ("som-exit-direction", token(entry.direction))]))
         forms.append(now_has(room_subject, [("instance-of", "Som-Explored-Room"), ("som-place-name", km_string(room.name)), ("som-room-exit", seq(exits))]))

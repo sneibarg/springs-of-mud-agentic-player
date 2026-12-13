@@ -5,6 +5,7 @@ from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.EvidenceProjection import EvidenceProjection
 from som_agentic_player.evidence.KmGearEvidence import boolean, required_text, source_forms, state_forms
 from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, goal_view_frame, km_string, now_has, player_frame, seq, token
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 
 
 class KmEvidenceAdapter:
@@ -47,6 +48,9 @@ class KmEvidenceAdapter:
         if record.kind in {"room", "consider", "observation", "score"}:
             state["rooms"] = state["rooms"].copy()
             state["mobiles"] = state["mobiles"].copy()
+            state["npcs"] = state["npcs"].copy()
+            state["room_names"] = state["room_names"].copy()
+            state["mobile_names"] = state["mobile_names"].copy()
         if record.kind == "gear_sources":
             state["sources"] = state["sources"].copy()
         forms = []
@@ -92,7 +96,7 @@ class KmEvidenceAdapter:
                     raise ValueError("Model output cannot confirm a gear state")
                 if payload.get("room_id") not in state["rooms"]:
                     raise ValueError("Gear state requires an observed explored room")
-                forms = state_forms(self.player_name, record.observation_id, payload)
+                forms = state_forms(self.player_name, record.observation_id, payload, names=WorldFrameNames(self.player_name, state["room_names"], state["mobile_names"]))
             elif record.kind == "experience":
                 identifier = required_text(payload, "encounter_id")
                 amount = payload.get("amount")
@@ -107,7 +111,7 @@ class KmEvidenceAdapter:
                     raise ValueError("Gear sources must be objects in a complete sequence")
                 if any(source.get("room_id") not in state["rooms"] for source in payload["sources"]):
                     raise ValueError("Gear sources require observed explored rooms")
-                forms = source_forms(self.player_name, record.observation_id, payload, state["sources"])
+                forms = source_forms(self.player_name, record.observation_id, payload, state["sources"], names=WorldFrameNames(self.player_name, state["room_names"], state["mobile_names"]))
             else:
                 missing.append(f"No KM mapping for {record.kind}")
             unsupported = sorted({event["kind"] for event in payload.get("events", []) if event.get("kind") in {"environment", "utterance", "social", "exchange", "combat", "arrival", "departure", "unclassified"}})
@@ -177,6 +181,7 @@ class KmEvidenceAdapter:
 
     def _world(self, record, state) -> tuple[list[str], list[str]]:
         payload = record.payload
+        had_npcs = bool(state["npcs"])
         forms = []
         missing = []
         rooms = []
@@ -195,15 +200,17 @@ class KmEvidenceAdapter:
                 missing.append("Historical snapshots cannot establish an explored room")
                 continue
             state["rooms"][identifier] = room
+            state["room_names"].setdefault(identifier, required_text(room, "name"))
+        names = WorldFrameNames(self.player_name, state["room_names"], state["mobile_names"])
         # Rebuild indexed map facts from the prefix, including changed forward edges.
         if rooms:
             for identifier, room in state["rooms"].items():
-                room_subject = frame(self.player_name, "room", identifier)
+                room_subject = names.room(identifier)
                 exits = []
                 for entry in room.get("exit_records", []):
                     if not entry.get("active", True):
                         continue
-                    subject = frame(self.player_name, "exit", record.observation_id + ":" + required_text(entry, "exit_id"))
+                    subject = names.exit(record.observation_id, required_text(entry, "exit_id"), required_text(entry, "direction"), identifier)
                     exits.append(subject)
                     pairs = [("instance-of", "Som-Room-Exit"), ("som-exit-direction", token(required_text(entry, "direction")))]
                     assessed = all(isinstance(entry.get(key), bool) for key in ("requires_open", "requires_unlock"))
@@ -212,12 +219,12 @@ class KmEvidenceAdapter:
                             pairs.append((slot, boolean(entry[key])))
                     destination = entry.get("destination_id")
                     if destination in state["rooms"] and assessed:
-                        pairs.append(("som-exit-to", frame(self.player_name, "room", destination)))
+                        pairs.append(("som-exit-to", names.room(destination)))
                     elif destination:
                         missing.append(f"Exit {entry['exit_id']} destination withheld until room and door prerequisites are assessed")
                     forms.append(now_has(subject, pairs))
                 forms.append(now_has(room_subject, [("instance-of", "Som-Explored-Room"), ("som-place-name", km_string(required_text(room, "name"))), ("som-room-exit", seq(exits))]))
-            forms.append(now_has(player_frame(self.player_name), [("som-explored-room", seq(frame(self.player_name, "room", identifier) for identifier in state["rooms"]))]))
+            forms.append(now_has(player_frame(self.player_name), [("som-explored-room", seq(names.room(identifier) for identifier in state["rooms"]))]))
         beings = payload.get("beings", [])
         for being in beings:
             identifier = required_text(being, "being_id")
@@ -225,24 +232,44 @@ class KmEvidenceAdapter:
             if kind not in {"mobile", "npc", "player"}:
                 missing.append(f"Unknown being classification: {identifier}")
                 continue
-            subject = frame(self.player_name, "encounter", identifier)
+            state["mobile_names"].setdefault(identifier, required_text(being, "name"))
+            if kind != "player":
+                mark = being.get("consider_mark", "")
+                npc_type = being.get("npc_type", "")
+                if mark not in {"", "shopkeeper", "mota", "pet", "charmed", "mobile", "room", "refused"} or npc_type not in {"", "shopkeeper", "healer", "trainer", "practicer", "changer", "pet", "charmed"} or being.get("attackable") is not None and not isinstance(being["attackable"], bool):
+                    raise ValueError("Invalid NPC consider classification")
+                if (mark or npc_type or being.get("attackable") is not None) and record.source != "server":
+                    raise ValueError("NPC classification requires server consider evidence")
+                npc = names.npc(identifier, being["name"])
+                state["npcs"][identifier] = npc
+                forms.append(now_has(npc, [("instance-of", "Som-Npc"), ("som-npc-name", km_string(being["name"])), ("som-consider-mark", token(mark) if mark else "nil"), ("som-npc-type", token(npc_type) if npc_type else "nil")]))
+            else:
+                state["npcs"].pop(identifier, None)
+            if being.get("attackable") is False or being.get("consider_mark") in {"shopkeeper", "mota", "pet", "charmed"}:
+                state["mobiles"].pop(identifier, None)
+                continue
+            subject = names.mobile(identifier)
             state["mobiles"][identifier] = subject
             pairs = [("instance-of", "Som-Mobile"), ("som-mobile-name", km_string(required_text(being, "name"))), ("som-player", boolean(kind == "player"))]
             if being.get("room_id") in state["rooms"]:
-                pairs.append(("som-mobile-last-room", frame(self.player_name, "room", being["room_id"])))
+                pairs.append(("som-mobile-last-room", names.room(being["room_id"])))
             if being.get("aggressive") is not None:
                 pairs.append(("som-aggressive", boolean(being["aggressive"])))
             forms.append(now_has(subject, pairs))
         if beings or record.kind == "room":
             forms.append(now_has(player_frame(self.player_name), [("som-known-mobile", seq(state["mobiles"].values()))]))
+        if (state["npcs"] or had_npcs) and (beings or record.kind == "room"):
+            forms.append(now_has(player_frame(self.player_name), [("som-known-npc", seq(state["npcs"].values()))]))
         visit = payload.get("visit", {})
         if "beings" in payload:
             readings = []
             for being in beings if visit.get("current") else []:
                 if being.get("kind") not in {"mobile", "npc", "player"}:
                     continue
+                if being.get("attackable") is False or being.get("consider_mark") in {"shopkeeper", "mota", "pet", "charmed"}:
+                    continue
                 identifier = being["being_id"]
-                subject = frame(self.player_name, "reading", record.observation_id + ":" + identifier)
+                subject = names.reading(record.observation_id, identifier, being["name"])
                 readings.append(subject)
                 outlook = payload.get("fresh_considers", {}).get(identifier)
                 fresh = identifier in visit.get("fresh", []) and outlook in {"safe", "even", "risky", "fatal"}

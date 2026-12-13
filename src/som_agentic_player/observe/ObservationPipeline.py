@@ -215,6 +215,11 @@ class ObservationPipeline:
             being = self.memory.being_by_id(pending.target_id) if pending is not None and pending.target_id else self.memory.resolve_current_being(target)
             reading = self.memory.remember_consider(target, lines, kind=being.kind if being is not None else "mobile", being_id=being.being_id if being is not None else None, create_subject=False)
             if being is not None and being in self.memory.current_beings():
+                if being.kind != "player" and reading.consider_mark:
+                    being.consider_mark = reading.consider_mark
+                    if reading.consider_mark in {"shopkeeper", "mota", "pet", "charmed", "mobile"}:
+                        being.npc_type = reading.npc_type
+                        being.attackable = reading.consider_mark == "mobile"
                 self.memory.session.room.fresh.discard(being.being_id)
                 if any(line.strip().lower() == "they're not here." for line in lines):
                     self.memory.session.room.occupant_ids.remove(being.being_id)

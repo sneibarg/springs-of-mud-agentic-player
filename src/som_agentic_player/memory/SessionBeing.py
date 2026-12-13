@@ -15,11 +15,17 @@ class SessionBeing:
     being_id: str = field(default_factory=lambda: "Being-" + uuid4().hex)
     room_id: str = ""
     provisional: bool = True
+    consider_mark: str = ""
+    npc_type: str = ""
+    attackable: bool | None = None
 
     def observe(self, name: str, kind: str, room_name: str, room_id: str, auras: list[str] | None = None, aggressive: bool | None = None, agentic: bool | None = None) -> None:
         if self.kind != kind:
             self.aggressive = None
             self.agentic = None
+            self.consider_mark = ""
+            self.npc_type = ""
+            self.attackable = None
         self.name = name
         self.kind = kind
         if room_name:

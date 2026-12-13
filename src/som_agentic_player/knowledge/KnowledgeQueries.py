@@ -8,6 +8,7 @@ from som_agentic_player.knowledge import KnowledgeDecoders as decode
 from som_agentic_player.knowledge import KnowledgeQuestions as question
 from som_agentic_player.knowledge.InferenceCoordinator import InferenceCoordinator
 from som_agentic_player.knowledge.KnowledgeResult import KnowledgeResult
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 
 
 class KnowledgeQueries:
@@ -71,14 +72,14 @@ class KnowledgeQueries:
         return self._run("area", {"level": level}, lambda request: question.area(request, level), decode.area, refresh=refresh)
 
     def route(self, origin: str, destination: str, *, refresh=False):
-        return self._run("route", {"origin": origin, "destination": destination}, lambda request: question.route(request, origin, destination), decode.route, refresh=refresh)
+        return self._run("route", {"origin": origin, "destination": destination}, lambda request: question.route(request, origin, destination, names=WorldFrameNames.from_memory(request.player_name, self.memory)), decode.route, refresh=refresh)
 
     def aggression(self, origin: str, destination: str, *, refresh=False):
-        return self._run("aggression", {"origin": origin, "destination": destination}, lambda request: question.aggression(request, origin, destination), decode.aggression, refresh=refresh)
+        return self._run("aggression", {"origin": origin, "destination": destination}, lambda request: question.aggression(request, origin, destination, names=WorldFrameNames.from_memory(request.player_name, self.memory)), decode.aggression, refresh=refresh)
 
     def mobile(self, origin: str, goal, *, refresh=False):
         goal = deepcopy(goal)
-        return self._run("mobile", {"origin": origin, "goal": asdict(goal)}, lambda request: question.mobile(request, origin, goal, self.memory.session.progress), decode.mobile, refresh=refresh)
+        return self._run("mobile", {"origin": origin, "goal": asdict(goal)}, lambda request: question.mobile(request, origin, goal, self.memory.session.progress, names=WorldFrameNames.from_memory(request.player_name, self.memory)), decode.mobile, refresh=refresh)
 
     def gear(self, wanted, *, action="regear", risk="cautious", reserve=0, limit=16, refresh=False):
         wanted = list(wanted)

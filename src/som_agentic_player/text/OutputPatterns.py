@@ -74,6 +74,7 @@ OUTPUT_PATTERNS = {
     'consider_lucky': ("^(?P<name>.+) says 'Do you feel lucky, punk\\?'\\.$", 0, "match"),
     'consider_laughs': ('^(?P<name>.+) laughs at you mercilessly\\.$', 0, "match"),
     'consider_death': ('^Death will thank you for your gift\\.$', 0, "match"),
+    'consider_protected': (r"^(?:The shopkeeper wouldn't like that\.|I don't think Mota would approve\.|But (?:they look|.+ looks?) so cute and cuddly\.\.\.|You don't own that monster\.|Not in this room\.|Don't even think about it\.|Lie still; you are dead\.|You are hurt far too bad for that\.|You are too stunned to do that\.|In your dreams, or what\?)$", re.IGNORECASE, 'fullmatch'),
 }
 
 

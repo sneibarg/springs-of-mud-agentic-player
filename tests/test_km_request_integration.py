@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.memory.InferenceRequest import InferenceRequest
 from som_agentic_player.memory.PlayClock import PlayClock
 from som_agentic_player.knowledge.AggressionQuestion import AggressionQuestion
-from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, now_has, request_frame, seq
+from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, goal_view_frame, now_has, request_frame, seq
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
 from som_agentic_player.memory.EvidenceJournal import EvidenceJournal
 from som_agentic_player.knowledge.LevelGoal import LevelGoal
@@ -27,6 +27,8 @@ from som_agentic_player.knowledge import KnowledgeDecoders as decode
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from som_agentic_player.knowledge.PlayerSituation import PlayerSituation
 from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
+from tests.TestNpcBootstrap import npc_bootstrap
 
 
 @unittest.skipUnless(os.environ.get("SOM_KM_SOURCE"), "Set SOM_KM_SOURCE to the read-only companion checkout for actual KM evaluation")
@@ -87,6 +89,29 @@ class TestKmRequestIntegration(unittest.TestCase):
         cleared = areas.append("listed_areas", origin="bootstrap", payload={"areas": [{"name": "In the Air", "level_range": "All"}]}, transferable=True)
         for label, record in (("readable-area", listed), ("readable-area-cleared", cleared)):
             scenarios.append({"label": label, "expressions": list(area_adapter.plan(record, areas).expressions) + [PlayerSituation.query(player)]})
+        world = EvidenceJournal(stream_id="readable-world")
+        world_adapter = KmEvidenceAdapter(player)
+        edge = {"exit_id": "readable-edge", "direction": "north", "requires_open": False, "requires_unlock": False}
+        altar = {"room_id": "readable-altar", "name": "By the Temple Altar", "exit_records": [edge]}
+        garden = {"room_id": "readable-garden", "name": "Temple Garden", "exit_records": []}
+        goblins = [{"being_id": identifier, "name": "a goblin", "kind": "mobile", "room_id": altar["room_id"], "aggressive": False} for identifier in ("goblin1", "goblin2")]
+        first_world = world.append("room", origin="gameplay", payload={"complete": True, "room": altar, "beings": goblins, "visit": {"current": True, "fresh": ["goblin1"]}, "fresh_considers": {"goblin1": "safe"}}, transferable=True)
+        updated_altar = {**altar, "exit_records": [{**edge, "destination_id": garden["room_id"]}]}
+        second_world = world.append("room", origin="gameplay", payload={"complete": True, "room": garden, "room_updates": [updated_altar], "beings": [], "visit": {"current": True}}, transferable=True)
+        world_names = WorldFrameNames(player, {altar["room_id"]: altar["name"], garden["room_id"]: garden["name"]}, {being["being_id"]: being["name"] for being in goblins})
+        readable_route = RouteQuestion(altar["room_id"], garden["room_id"], request=request("route"), names=world_names)
+        world_forms = list(world_adapter.plan(first_world, world).expressions) + list(world_adapter.plan(second_world, world).expressions)
+        scenarios.append({"label": "readable-world", "expressions": world_forms + readable_route.expressions() + [PlayerSituation.query(player)]})
+        npc_lesson, npc_client, npc_player = npc_bootstrap(player_name=player)
+        npc_lesson.bootstrap()
+        npc_journal = npc_lesson.memory.session.evidence
+        npc_adapter = KmEvidenceAdapter(player)
+        npc_forms = [expression for record in npc_journal.records for expression in npc_adapter.plan(record, npc_journal).expressions]
+        npc_names = WorldFrameNames.from_memory(player, npc_lesson.memory)
+        considered = {being.name: being for being in npc_lesson.memory.current_beings()}
+        npc_view = goal_view_frame(player, "npc-classification", npc_journal.stream_id)
+        npc_queries = [now_has(npc_view, [("instance-of", "Som-Npc-View")]), f"(the som-unattackable of {npc_view})", f"(the som-attackable of {npc_view})", f"(the som-npc-needs-evidence of {npc_view})", f"(the som-known-mobile of *{player})", PlayerSituation.query(player)]
+        scenarios.append({"label": "bootstrap-npc-classification", "expressions": npc_forms + npc_queries})
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / "requests.json"
             data.write_text(json.dumps({"player": player, "scenarios": scenarios}), encoding="utf-8")
@@ -144,6 +169,25 @@ class TestKmRequestIntegration(unittest.TestCase):
         self.assertIn(room_a, knowledge.situation_frames)
         self.assertIn(mobile, knowledge.situation_frames)
         self.assertIsNone(knowledge.room)
+        exported_world = answers("readable-world")[-1].text
+        saved_world = PlayerSituation.from_text(player, exported_world)
+        for world_subject in (world_names.room(altar["room_id"]), world_names.room(garden["room_id"]), world_names.exit(second_world.observation_id, edge["exit_id"], "north", altar["room_id"]), world_names.mobile("goblin1"), world_names.mobile("goblin2"), world_names.reading(first_world.observation_id, "goblin1", "a goblin")):
+            self.assertIsNotNone(saved_world.frame(world_subject))
+        self.assertEqual(by_name["readable-world"][-2]["answer"], "((:seq north))")
+        saved_exit = saved_world.frame(world_names.exit(second_world.observation_id, edge["exit_id"], "north", altar["room_id"]))
+        self.assertEqual(saved_exit.scalar("som-exit-to").value, world_names.room(garden["room_id"]))
+        healer = npc_names.npc(considered["A healer"].being_id, "A healer")
+        baker = npc_names.npc(considered["Baker"].being_id, "Baker")
+        goblin = npc_names.npc(considered["A goblin"].being_id, "A goblin")
+        self.assertEqual(by_name["bootstrap-npc-classification"][-5]["answer"], f"((:seq {healer} {baker}))")
+        self.assertEqual(by_name["bootstrap-npc-classification"][-4]["answer"], f"((:seq {goblin}))")
+        self.assertEqual(by_name["bootstrap-npc-classification"][-3]["answer"], f"((:seq {healer}))")
+        for name in ("A healer", "Baker"):
+            self.assertNotIn(npc_names.mobile(considered[name].being_id), by_name["bootstrap-npc-classification"][-2]["answer"])
+        saved_npcs = PlayerSituation.from_text(player, answers("bootstrap-npc-classification")[-1].text)
+        self.assertEqual(saved_npcs.frame(healer).scalar("som-consider-mark").value, "mota")
+        self.assertEqual(saved_npcs.frame(baker).scalar("som-npc-type").value, "shopkeeper")
+        self.assertTrue(healer.startswith("*som-npc-a-healer--"))
         for label, author, levels in (("readable-area", "Romy", "1-5"), ("readable-area-cleared", "", "")):
             exported = answers(label)[-1].text
             self.assertIn(area_frame(player, "In the Air"), exported)

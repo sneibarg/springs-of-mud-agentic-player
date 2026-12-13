@@ -18,6 +18,8 @@ class ConsiderOpponent:
     outlook: str
     verdict: str
     text: str
+    consider_mark: str = ""
+    npc_type: str = ""
 
     @property
     def estimated(self) -> bool:
@@ -31,12 +33,21 @@ def parse_consider(target: str, lines: list[str], *, kind: str) -> ConsiderOppon
     subject = target.strip()
     outlook = "unknown"
     verdict = "unrecognized"
+    mark = ""
+    npc_type = ""
+    reasons = {"the shopkeeper wouldn't like that.": ("shopkeeper", "shopkeeper"), "i don't think mota would approve.": ("mota", ""), "you don't own that monster.": ("charmed", "charmed"), "not in this room.": ("room", "")}
     for line in body:
         refusal = line.lower()
+        if refusal in reasons:
+            mark, npc_type = reasons[refusal]
+        elif refusal.startswith("but ") and refusal.endswith("so cute and cuddly..."):
+            mark, npc_type = "pet", "pet"
         if refusal in _REFUSALS:
             subject = target.strip()
             outlook = "unknown"
             verdict = "refused"
+            if not mark:
+                mark = "refused"
             continue
         for pattern, verdict_name, outlook_name in _VERDICTS:
             match = match_output(pattern, line)
@@ -47,4 +58,8 @@ def parse_consider(target: str, lines: list[str], *, kind: str) -> ConsiderOppon
                 subject = named.strip()
             outlook = outlook_name
             verdict = verdict_name
-    return ConsiderOpponent(target=target.strip(), subject=subject, kind=kind, outlook=outlook, verdict=verdict, text=text)
+            if mark not in {"shopkeeper", "mota", "pet", "charmed"}:
+                mark, npc_type = "mobile", ""
+    if mark in {"shopkeeper", "mota", "pet", "charmed"}:
+        outlook, verdict = "unknown", "refused"
+    return ConsiderOpponent(target=target.strip(), subject=subject, kind=kind, outlook=outlook, verdict=verdict, text=text, consider_mark=mark, npc_type=npc_type)

@@ -23,6 +23,7 @@ from som_agentic_player.evidence.EvidenceHandoff import EvidenceHandoff
 from som_agentic_player.play.GameplayEngine import GameplayEngine
 from som_agentic_player.session.KmPersistence import KmPersistence
 from som_agentic_player.km.KmSyntax import frame
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.channel.PlayError import PlayError, PromptTimeout
 from som_agentic_player.evidence.RecoveryHandoff import RecoveryHandoff
@@ -402,8 +403,9 @@ class TestRecoveryHandoff(unittest.TestCase):
         player.calls.clear()
         self.assertTrue(handoff.synchronize())
         assertions = "\n".join(call[0] for call in player.calls)
-        self.assertIn(frame(player.name, "room", old_room), assertions)
-        self.assertIn(frame(player.name, "encounter", old_being), assertions)
+        names = WorldFrameNames.from_memory(player.name, memory)
+        self.assertIn(names.room(old_room), assertions)
+        self.assertIn(names.mobile(old_being), assertions)
         self.assertNotIn(old_being, memory.session.room.occupant_ids)
 
 

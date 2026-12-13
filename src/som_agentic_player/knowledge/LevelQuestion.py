@@ -6,7 +6,7 @@ from som_agentic_player.memory.InferenceRequest import InferenceRequest
 
 from som_agentic_player.memory.CombatState import CombatState
 from som_agentic_player.memory.PlayClock import PlayClock
-from som_agentic_player.km.KmSyntax import request_frame, token as _token
+from som_agentic_player.km.KmSyntax import reading_frame, request_frame, token as _token
 from som_agentic_player.km import KmReader as km
 from som_agentic_player.knowledge.LevelAttempt import LevelAttempt
 from som_agentic_player.knowledge.LevelGoal import LevelGoal
@@ -57,7 +57,7 @@ class LevelQuestion:
         frames = []
         names = []
         for index, reading in enumerate(self.readings, start=1):
-            frame = request_frame(self.request, f"Mobile{index}")
+            frame = reading_frame(self.request, reading.name, index)
             names.append(frame)
             pairs = [("instance-of", "Som-Mobile-Reading"), ("som-mobile-name", _token(reading.name))]
             fresh = reading.fresh and reading.outlook in {"safe", "even", "risky", "fatal"}

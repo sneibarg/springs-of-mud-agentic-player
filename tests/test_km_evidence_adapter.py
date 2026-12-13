@@ -11,7 +11,7 @@ from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, km_string, player_frame, seq, token, unwrap
+from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, km_string, player_frame, seq, token, unwrap, world_frame
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
 
@@ -120,7 +120,7 @@ class TestKmEvidenceAdapter(unittest.TestCase):
     def test_room_ids_not_names_define_identity_and_empty_exits_replace(self):
         first = _room_record(self.journal)
         second = _room_record(self.journal, _room("R2"))
-        expected = seq([frame(self.adapter.player_name, "room", "R1"), frame(self.adapter.player_name, "room", "R2")])
+        expected = seq([world_frame(self.adapter.player_name, "room", identifier, "Temple") for identifier in ("R1", "R2")])
         self.assertIn(expected, self.plan(second).expressions[-2] if "som-explored-room" in self.plan(second).expressions[-2] else self.text(second))
         self.assertIn("(som-room-exit ((:seq)))", self.text(second))
         self.assertEqual(self.plan(first).status, "mapped")
@@ -130,7 +130,7 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         _room_record(self.journal, _room("R1", [edge]))
         destination = _room_record(self.journal, _room("R2"))
         output = self.text(destination)
-        self.assertIn("(som-exit-to (" + frame(self.adapter.player_name, "room", "R2") + "))", output)
+        self.assertIn("(som-exit-to (" + world_frame(self.adapter.player_name, "room", "R2", "Temple") + "))", output)
         self.assertIn("(som-requires-open (f)) (som-requires-unlock (f))", output)
         self.assertEqual(output.count("(som-exit-to"), 1)
         self.assertNotIn("(som-exit-direction (south))", output)
@@ -161,7 +161,7 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         _room_record(self.journal, beings=beings)
         empty = _room_record(self.journal)
         output = self.text(empty)
-        self.assertIn(seq(frame(self.adapter.player_name, "encounter", identifier) for identifier in ("M1", "M2")), output)
+        self.assertIn(seq(world_frame(self.adapter.player_name, "encounter", identifier, "rat") for identifier in ("M1", "M2")), output)
         self.assertIn("(som-reading ((:seq)))", output)
         self.assertNotIn("som-aggressive", output)
 
@@ -181,7 +181,7 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         self.assertIn("(som-player (t))", output)
         self.assertIn("(som-aggressive (t))", output)
         self.assertEqual(self.plan(record).status, "partial")
-        self.assertNotIn(frame(self.adapter.player_name, "encounter", "U"), output)
+        self.assertNotIn(world_frame(self.adapter.player_name, "encounter", "U", "unknown"), output)
 
     def test_unsupported_and_local_evidence_never_produces_fake_success(self):
         for kind in ("conversation", "players", "score"):

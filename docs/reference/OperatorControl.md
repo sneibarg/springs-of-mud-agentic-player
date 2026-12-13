@@ -55,10 +55,10 @@ Bare `bootstrap` reruns the full process. `bootstrap <branch>` refreshes one bra
 | `bootstrap help` | Help pages for known commands; discovers commands first if none are known. |
 | `bootstrap areas` | Area catalog. |
 | `bootstrap who` | Player roster. |
-| `bootstrap look` | Current room and all configured room prompts. |
+| `bootstrap look` | Current room, all configured room prompts, and server consider NPC discovery with a fresh roster. |
 | `bootstrap items` | Fresh room observation and only the items prompt. |
 | `bootstrap exits` | Fresh room observation and only the exits prompt. |
-| `bootstrap mobs` | Fresh room observation and only the mobs prompt. |
+| `bootstrap mobs` | Fresh roster and room observation, the mobs prompt, and server consider NPC discovery. |
 
 For example, run `python -m cli bootstrap areas`. Selector names are case-insensitive. Unknown selectors and extra arguments are rejected before dispatch. The library also accepts `runtime.bootstrap("areas")`.
 

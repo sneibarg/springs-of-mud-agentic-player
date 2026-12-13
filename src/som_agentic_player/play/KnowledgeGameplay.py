@@ -2,6 +2,7 @@ import re
 
 from som_agentic_player.play.GameplayProposal import GameplayProposal
 from som_agentic_player.km.KmSyntax import frame
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 
 
 class KnowledgeGameplay:
@@ -45,7 +46,8 @@ class KnowledgeGameplay:
 
     def _room_id(self, reference, result):
         player = result.request.player_name
-        return next((room.room_id for room in self.memory.rooms() if frame(player, "room", room.room_id) == reference), "")
+        names = WorldFrameNames.from_memory(player, self.memory)
+        return next((room.room_id for room in self.memory.rooms() if reference in {names.room(room.room_id), frame(player, "room", room.room_id)}), "")
 
     def _route(self, destination, conclusions=(), investigation_id=""):
         session = self.memory.session
@@ -57,14 +59,15 @@ class KnowledgeGameplay:
         if danger.status != "empty" or not self.knowledge.is_current(danger) or danger.value.route != tuple(step.frame for step in route.value.steps):
             return GameplayProposal()
         first = route.value.steps[0]
+        names = WorldFrameNames.from_memory(route.request.player_name, self.memory)
         room = self.memory.room_by_id(session.room.room_id)
         if room is None or first.direction not in session.room.exits:
             return GameplayProposal()
         for edge in room.exit_records:
-            identity_matches = any(frame(route.request.player_name, "exit", record.observation_id + ":" + edge.exit_id) == first.frame for record in session.evidence.records)
+            identity_matches = any(first.frame in {names.exit(record.observation_id, edge.exit_id, edge.direction, room.room_id), frame(route.request.player_name, "exit", record.observation_id + ":" + edge.exit_id)} for record in session.evidence.records)
             if not identity_matches or not edge.active or edge.direction != first.direction or edge.requires_open is not False or edge.requires_unlock is not False or first.requires_open is not False or first.requires_unlock is not False:
                 continue
-            if edge.destination_id is None or frame(route.request.player_name, "room", edge.destination_id) != first.destination_frame:
+            if edge.destination_id is None or first.destination_frame not in {names.room(edge.destination_id), frame(route.request.player_name, "room", edge.destination_id)}:
                 continue
             return GameplayProposal(first.direction, conclusions + (route, danger), investigation_id)
         return GameplayProposal()

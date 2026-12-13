@@ -51,6 +51,22 @@ def area_frame(player: str, name: str) -> str:
     return f"*som-area-{readable}--{suffix}"
 
 
+def world_frame(player: str, kind: str, identifier: str, label: str) -> str:
+    """A readable world symbol with player/type/identity isolation."""
+    player = player_frame(player)[1:]
+    prefixes = {"room": "explored-room", "exit": "room-exit", "encounter": "mobile", "reading": "mobile-reading", "npc": "npc"}
+    if kind not in prefixes or not isinstance(identifier, str) or not identifier or not isinstance(label, str) or not label.strip():
+        raise ValueError("A world frame requires its kind, identity, and display label")
+    readable = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:80].rstrip("-") or prefixes[kind]
+    scope = json.dumps([player, kind, identifier], ensure_ascii=True, separators=(",", ":"))
+    suffix = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:24]
+    return f"*som-{prefixes[kind]}-{readable}--{suffix}"
+
+
+def reading_frame(request, name: str, index: int) -> str:
+    return world_frame(request.player_name, "reading", f"{request.session_id}:{request.kind}:{request.request_id}:Mobile{index}", name)
+
+
 def request_frame(request, role: str) -> str:
     if role in {"View", "AreaView"}:
         return goal_view_frame(request.player_name, request.kind + "-" + role, json.dumps([request.session_id, request.request_id], ensure_ascii=True, separators=(",", ":")))

@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from som_agentic_player.knowledge.LevelGoal import LevelGoal
 from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading
-from som_agentic_player.km.KmSyntax import request_frame
+from som_agentic_player.km.KmSyntax import reading_frame, request_frame
 from som_agentic_player.memory.PlayClock import PlayClock
 from som_agentic_player.memory.CombatState import CombatState
 
@@ -43,7 +43,7 @@ class TestLevelQuestion(unittest.TestCase):
         self.assertNotIn("(som-prior-notch (bold))", text)
         self.assertIn("(som-risk-ceiling (cautious))", text)
         self.assertIn("(som-budget-minutes (0))", text)
-        reading = next(form for form in question.expressions() if form.startswith("(" + request_frame(question.request, "Mobile1") + " "))
+        reading = next(form for form in question.expressions() if form.startswith("(" + reading_frame(question.request, "goblin", 1) + " "))
         self.assertIn("(som-mobile-name (goblin))", reading)
         self.assertIn("(som-fresh (f))", reading)
         self.assertNotIn("som-outlook", reading)

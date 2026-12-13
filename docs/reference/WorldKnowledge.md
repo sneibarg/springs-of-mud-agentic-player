@@ -17,3 +17,19 @@ KnowledgeQueries evaluates commands, area choice, routes, remembered mobile dest
 The operator [`wk` command](OperatorControl.md#world-knowledge-navigation) navigates the stored situation's frames, slots, facets, nested values, and reference links. Replies are paged and bounded, including long help text. Browsing reads only the local immutable assertion snapshot and does not refresh KM, mutate knowledge, or change gameplay mode.
 
 Area assertion symbols use `area_frame(player, name)`: `*som-area-in-the-air--<24-hex-suffix>`, for example. The readable portion comes from the area name, while the suffix hashes the player and normalized area name to separate players and names with identical readable slugs. The symbol remains stable across catalog refreshes and logins; observation IDs remain in the evidence journal. `som-area-name` retains the original display name. Refresh replaces author and numeric bounds, explicitly clearing absent values with nil so old metadata cannot survive on the stable frame. Listing an area does not assert exploration. The service's existing save endpoint exports these symbols unchanged. Previously asserted hexadecimal symbols and saved files are not renamed or deleted by this change; new catalog assertions replace the player's area index with the readable symbols.
+
+World assertions also use readable symbols, with a 24-hex identity suffix:
+
+| Type | Example symbol prefix |
+| --- | --- |
+| `Som-Mobile` | `*som-mobile-a-goblin--…` |
+| `Som-Npc` | `*som-npc-a-healer--…` |
+| `Som-Explored-Room` | `*som-explored-room-by-the-temple-altar--…` |
+| `Som-Room-Exit` | `*som-room-exit-by-the-temple-altar-north--…` |
+| `Som-Mobile-Reading` | `*som-mobile-reading-a-goblin--…` |
+
+`world_frame` hashes player, type, and existing runtime identity; a readable label never replaces that identity. Duplicate mobile names and identical room titles remain distinct. The evidence projection retains the first captured room/mobile label for each ID, so later descriptive changes do not rename an established frame. Exit and evidence-reading identities retain their observation revision; inference readings retain their request and list position. Replaying the same prefix generates the same symbols. Labels are sanitized and bounded, and original display names remain in their descriptive slots.
+
+`WorldFrameNames` resolves the matching room/mobile labels for queries and gear references from synchronized evidence and local records. Route/aggression/mobile queries, exit destinations, mobile locations, gear rooms/holders/defeated encounters, and gameplay reference validation use the same naming rules. ID-only callers can still construct legacy references when no label is available, and gameplay can validate legacy references against local identities. Newly produced world assertions use the readable format. Existing exported hexadecimal frames are not renamed or removed automatically.
+
+Nonplayer sightings are indexed by `som-known-npc` as readable `Som-Npc` instances with `som-npc-name`. Server considers replace `som-consider-mark` and `som-npc-type`; unknown values are explicitly nil. Marks distinguish shopkeeper, mota, pet, charmed, mobile, room, and refused. Mota protection alone cannot identify healer, trainer, practicer, or changer. Room and position refusals preserve any earlier established protection. Protected encounters are removed from `som-known-mobile` and current `som-reading`; ordinary mobile verdicts restore attackable membership. Unknown sightings remain unclassified in the NPC index and retain existing mobile survey support. Player sightings never enter the NPC index. The NPC component library can derive attackable, unattackable, and needs-evidence conclusions through a fresh `Som-Npc-View`.

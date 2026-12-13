@@ -1,6 +1,7 @@
 """Explicit gear evidence contracts. Display sightings never confirm ownership."""
 
 from som_agentic_player.km.KmSyntax import frame, km_string, now_has, seq, token
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 
 _PIECE_TEXT = {"short": "som-short", "keyword": "som-keyword", "worn_slot": "som-worn-slot", "location": "som-location", "description": "som-description", "look_result": "som-look-result", "comparison": "som-comparison", "compared_to": "som-compared-to", "enchant": "som-enchant", "gear_kind": "som-gear-kind", "weapon_type": "som-weapon-type", "wield_band": "som-wield-band", "level_block": "som-level-block", "alignment_block": "som-alignment-block"}
 _SOURCE_FLAGS = {"available": "som-gear-source-available", "permitted": "som-gear-source-permitted", "accessible": "som-gear-source-accessible", "loot_known": "som-gear-source-loot-known", "model_known": "som-gear-source-model-known"}
@@ -54,7 +55,8 @@ def piece_forms(player: str, pieces: list[dict]) -> list[str]:
     return forms
 
 
-def state_forms(player: str, observation_id: str, payload: dict) -> list[str]:
+def state_forms(player: str, observation_id: str, payload: dict, *, names=None) -> list[str]:
+    names = names if names is not None else WorldFrameNames(player)
     allowed = {"state_id", "confirmed", "owned", "equipped", "coins", "room_id", "level", "alignment_side", "defeated"}
     if set(payload) - allowed:
         raise ValueError("Unsupported gear-state fields")
@@ -69,7 +71,7 @@ def state_forms(player: str, observation_id: str, payload: dict) -> list[str]:
     identifiers = [piece["item_id"] for piece in owned]
     if len(set(identifiers)) != len(identifiers) or len(set(equipped)) != len(equipped) or any(identifier not in identifiers for identifier in equipped):
         raise ValueError("Equipped gear must reference unique owned identities")
-    room = frame(player, "room", required_text(payload, "room_id"))
+    room = names.room(required_text(payload, "room_id"))
     pairs = [("instance-of", "Som-Gear-State"), ("som-gear-confirmed", "t"), ("som-gear-owned", seq(frame(player, "gear", identifier) for identifier in identifiers)), ("som-gear-equipped", seq(frame(player, "gear", identifier) for identifier in equipped)), ("som-gear-coins", number(payload.get("coins"))), ("som-gear-room", room), ("som-level", number(payload.get("level")))]
     if "alignment_side" in payload:
         if payload["alignment_side"] not in {"good", "evil", "neutral"}:
@@ -78,13 +80,14 @@ def state_forms(player: str, observation_id: str, payload: dict) -> list[str]:
     if "defeated" in payload:
         if not isinstance(payload["defeated"], list):
             raise ValueError("Defeated encounters must be a sequence")
-        pairs.append(("som-gear-defeated", seq(frame(player, "encounter", identifier) for identifier in payload["defeated"])))
+        pairs.append(("som-gear-defeated", seq(names.mobile(identifier) for identifier in payload["defeated"])))
     state = frame(player, "gear-state", observation_id + ":" + identifier)
     forms.extend([now_has(state, pairs), now_has("*" + player, [("som-gear-state", state)])])
     return forms
 
 
-def source_forms(player: str, observation_id: str, payload: dict, sources: dict) -> list[str]:
+def source_forms(player: str, observation_id: str, payload: dict, sources: dict, *, names=None) -> list[str]:
+    names = names if names is not None else WorldFrameNames(player)
     if set(payload) != {"sources"} or not isinstance(payload["sources"], list):
         raise ValueError("Gear opportunities require a sources list")
     forms = []
@@ -100,9 +103,9 @@ def source_forms(player: str, observation_id: str, payload: dict, sources: dict)
         if not isinstance(item, dict):
             raise ValueError("A gear source requires an observed item")
         forms.extend(piece_forms(player, [item]))
-        room = frame(player, "room", required_text(source, "room_id"))
+        room = names.room(required_text(source, "room_id"))
         holder_kind = "room" if kind == "room" else "encounter" if kind in {"mobile", "player", "shop"} else "corpse"
-        holder = room if kind == "room" else frame(player, holder_kind, required_text(source, "holder_id"))
+        holder = room if kind == "room" else names.mobile(required_text(source, "holder_id")) if holder_kind == "encounter" else frame(player, holder_kind, required_text(source, "holder_id"))
         pairs = [("instance-of", "Som-Gear-Source"), ("som-gear-source-kind", kind), ("som-gear-source-item", frame(player, "gear", item["item_id"])), ("som-gear-source-room", room), ("som-holder", holder)]
         for key, slot in _SOURCE_FLAGS.items():
             if key in source:

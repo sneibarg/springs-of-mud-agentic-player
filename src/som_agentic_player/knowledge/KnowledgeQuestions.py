@@ -2,11 +2,12 @@
 
 from som_agentic_player.evidence.KmGearEvidence import number
 from som_agentic_player.knowledge.AggressionQuestion import AggressionQuestion
-from som_agentic_player.km.KmSyntax import frame, now_has, player_frame, request_frame
+from som_agentic_player.km.KmSyntax import now_has, player_frame, request_frame
 from som_agentic_player.knowledge.LevelQuestion import LevelQuestion
 from som_agentic_player.knowledge.PreparedQuestion import PreparedQuestion
 from som_agentic_player.knowledge.RegearQuestion import RegearQuestion
 from som_agentic_player.knowledge.RouteQuestion import RouteQuestion
+from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 
 
 def rows(sequence, slots):
@@ -29,20 +30,21 @@ def area(request, level):
     return PreparedQuestion(request, assertions + [index, f"(the som-fitting-area of {view})", f"(if (has-value {selected}) then {selected_row} else nil)"], query_start=len(assertions))
 
 
-def route(request, origin, destination):
-    base = RouteQuestion(origin, destination, request=request).expressions()[:-2]
+def route(request, origin, destination, *, names=None):
+    base = RouteQuestion(origin, destination, request=request, names=names).expressions()[:-2]
     exits = f"(the som-route-exits of {request_frame(request, 'Route')})"
     return PreparedQuestion(request, base + [exits, rows(exits, ("som-exit-direction", "som-exit-to", "som-requires-open", "som-requires-unlock"))], query_start=len(base))
 
 
-def aggression(request, origin, destination):
-    return PreparedQuestion(request, AggressionQuestion(origin, destination, request=request).expressions(), query_start=1)
+def aggression(request, origin, destination, *, names=None):
+    return PreparedQuestion(request, AggressionQuestion(origin, destination, request=request, names=names).expressions(), query_start=1)
 
 
-def mobile(request, origin, goal, progress):
+def mobile(request, origin, goal, progress, *, names=None):
     base = LevelQuestion(goal, progress, [], [], areas_known=False, flee_hp=20, request=request).expressions()[:-4]
     view = request_frame(request, "View")
-    base.append(now_has(view, [("som-mobile-search-from", frame(request.player_name, "room", origin))]))
+    names = names if names is not None else WorldFrameNames(request.player_name)
+    base.append(now_has(view, [("som-mobile-search-from", names.room(origin))]))
     return PreparedQuestion(request, base + [f"(the {slot} of {view})" for slot in ("som-mobile-search-status", "som-mobile-target", "som-mobile-destination", "som-mobile-route", "som-mobile-needs-evidence")], query_start=len(base))
 
 
