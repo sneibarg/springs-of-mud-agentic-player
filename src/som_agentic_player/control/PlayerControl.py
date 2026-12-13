@@ -4,7 +4,8 @@ import threading
 
 from typing import Callable, Optional
 
-from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_USAGE, UNKNOWN_COMMAND, accepted_command
+from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_USAGE, UNKNOWN_COMMAND, WK_USAGE, accepted_command
+from som_agentic_player.control.WorldKnowledgeControl import WorldKnowledgeControl
 from som_agentic_player.control.GameplayOutput import GameplayOutput
 from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
@@ -17,7 +18,7 @@ logger = logging.getLogger(__name__)
 class PlayerControl:
     """Operator commands for one agent process.
 
-    `handle` accepts `idle`, `play`, `explore`, `bootstrap`, `memory`, `output`,
+    `handle` accepts `idle`, `play`, `explore`, `bootstrap`, `memory`, `wk`, `output`,
     `connect`, `list`, and `logon`. `explore` starts off. `explore on` enables
     cautious exploration, `explore steady` uses one room scan, `explore bold`
     walks without scanning, and none of them changes idle or play. The production caller
@@ -29,7 +30,7 @@ class PlayerControl:
     A later `play` steps again and does not call `on_play` again. `bootstrap`
     asks that same thread to bootstrap again, and that iteration does not
     step. `connect` logs in a saved account.
-    `logon` accepts only a character from that account. `memory`, `output`,
+    `logon` accepts only a character from that account. `memory`, `wk`, `output`,
     and `bootstrap` do not change the mode.
     """
 
@@ -42,7 +43,7 @@ class PlayerControl:
     CONNECT = "connect"
     LIST = "list"
     LOGON = "logon"
-    GREETING = f"Idle. Commands: idle, play, explore, {BOOTSTRAP_USAGE}, memory, evidence review [id|offset], evidence discard <id|all>, output, connect, list, logon."
+    GREETING = f"Idle. Commands: idle, play, explore, {BOOTSTRAP_USAGE}, memory, {WK_USAGE}, evidence review [id|offset], evidence discard <id|all>, output, connect, list, logon."
     EXPLORE_OFF = "Explore off."
     EXPLORE_ON = "Explore on. Risk cautious."
     IDLE_REPLY = "Idle."
@@ -50,12 +51,13 @@ class PlayerControl:
     BOOTSTRAP_REPLY = "Bootstrap."
     UNKNOWN_REPLY = UNKNOWN_COMMAND
 
-    def __init__(self, reader: Optional[Callable[[], str]] = None, writer: Optional[Callable[[str], None]] = None, memory: Optional[WorkingMemory] = None, output: Optional[GameplayOutput] = None, account: Optional[AccountSession] = None):
+    def __init__(self, reader: Optional[Callable[[], str]] = None, writer: Optional[Callable[[str], None]] = None, memory: Optional[WorkingMemory] = None, output: Optional[GameplayOutput] = None, account: Optional[AccountSession] = None, knowledge_provider: Optional[Callable[[], object]] = None):
         self._reader = reader or _default_reader
         self._writer = writer or _default_writer
         self.memory = memory if memory is not None else WorkingMemory()
         self.output = output if output is not None else GameplayOutput()
         self.account = account
+        self._knowledge_provider = knowledge_provider or (lambda: None)
         self._mode = self.IDLE
         self._condition = threading.Condition()
         self._stop = threading.Event()
@@ -166,6 +168,8 @@ class PlayerControl:
             return self._request_bootstrap(argument)
         if command == self.MEMORY:
             return self._dump_memory(argument)
+        if command == "wk":
+            return WorldKnowledgeControl(self._knowledge_provider()).handle(argument)
         if command == "evidence":
             return EvidenceReviewControl(self.memory).handle(argument)
         if command == self.OUTPUT:

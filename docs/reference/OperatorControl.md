@@ -24,6 +24,26 @@ Bootstrap errors are explicit: incomplete collection reports its missing stages,
 
 For a host-provided session, library `idle()` retains the agent command lease; `manual()` explicitly returns it after a clean exchange boundary. This library-only operation does not extend the socket command grammar. See [Host Sessions](HostSession.md).
 
+## World knowledge navigation
+
+`wk` browses the KM situation already loaded into WorldKnowledge. It returns JSON with suggested commands for opening each result and following references. It runs on the runtime worker, preserves idle/play mode, and makes no game or KM requests. The loaded snapshot can differ from later local observations or KM assertions. If no situation has been loaded, it reports `unavailable`; initialize play or bootstrap to load one. An empty loaded situation reports `loaded` with zero frames.
+
+| Command | Result |
+| --- | --- |
+| `wk` or `wk help` | Player, frame/assertion counts, and usage. |
+| `wk root` | Open the player frame. |
+| `wk frames [offset]` | List frames with indices, names, and assertion counts. |
+| `wk frame <frame> [offset]` | List that frame's slots, facets, value counts, and assertion indices. |
+| `wk values <frame> <assertion> [offset]` | List the assertion's typed values. |
+| `wk value <frame> <assertion> <path> [offset]` | Open a value, list its nested items, or read a text chunk. |
+| `wk follow <frame> <assertion> <path>` | Open the local frame named by a reference value. |
+
+For example, `python -m cli wk root` opens the player frame. Use the returned `open` commands to reach its `som-known-command` assertion, then follow a command reference to its stored help. No KM expression is evaluated. References to frames absent from the snapshot report an error.
+
+Frame selectors accept a zero-based index or an exact case-sensitive name, such as `*Look` or `Custom-Class`. Indices also make names containing spaces accessible. Assertion indices start at zero within the frame. Value paths use zero-based indices separated by dots: `0.1` selects item 1 inside assertion value 0. Lists retain their KM structure, so a `:seq` tag appears as item 0. Nil, an empty list, false symbols, quoted text, numbers, and frame references keep their distinct kinds. Unknown slots and own/member definitions remain browsable.
+
+Frame, assertion, and value lists show 20 entries per page. `next` gives the next command; `next_offset` is null at the end. Scalar strings use 4,000-character chunks, with the optional offset measured in characters. List offsets count entries. Previews and labels are shortened; opening a scalar value permits reading its entire contents without exceeding the control reply limit. `back` links return to the parent. Commands have no shared navigation cursor; indices refer to the currently loaded snapshot and may change after another login reloads it.
+
 ## Selective bootstrap
 
 Bare `bootstrap` reruns the full process. `bootstrap <branch>` refreshes one branch on the same runtime worker, preserving idle/play mode and unrelated knowledge. The CLI and listener accept one optional selector:

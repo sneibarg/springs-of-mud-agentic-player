@@ -92,7 +92,7 @@ class RuntimeSession:
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 self._checkpoint_error = exc.__class__.__name__
                 raise
-        self.control = PlayerControl(memory=self.memory, output=self.output, account=self.account)
+        self.control = PlayerControl(memory=self.memory, output=self.output, account=self.account, knowledge_provider=lambda: self.knowledge)
         self._opened = True
 
     def initial_bootstrap(self) -> None:

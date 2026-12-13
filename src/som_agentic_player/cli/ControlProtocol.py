@@ -12,6 +12,7 @@ MAX_REPLY_BYTES = 262144
 UNKNOWN_COMMAND = "Unknown command."
 BOOTSTRAP_BRANCHES = ("commands", "categories", "help", "areas", "who", "look", "items", "exits", "mobs")
 BOOTSTRAP_USAGE = "bootstrap [" + "|".join(BOOTSTRAP_BRANCHES) + "]"
+WK_USAGE = "wk [help|root|frames [offset]|frame <frame> [offset]|values <frame> <assertion> [offset]|value <frame> <assertion> <path> [offset]|follow <frame> <assertion> <path>]"
 
 
 def require_loopback(host: str) -> str:
@@ -47,6 +48,8 @@ def accepted_command(line: str) -> Optional[str]:
         return "logon " + " ".join(args) if args else None
     if verb == "memory":
         return "memory" if not args else None
+    if verb == "wk":
+        return _wk_command(args)
     if verb == "evidence":
         if not args or args[0].lower() not in {"review", "discard"}:
             return None
@@ -64,6 +67,27 @@ def accepted_command(line: str) -> Optional[str]:
     if verb == "output":
         return _output_command(args)
     return None
+
+
+def _wk_command(args: list[str]) -> Optional[str]:
+    if not args:
+        return "wk"
+    action = args[0].lower()
+    tail = args[1:]
+    number = lambda token: re.fullmatch(r"[0-9]{1,9}", token) is not None
+    if action in {"help", "root"}:
+        valid = not tail
+    elif action == "frames":
+        valid = not tail or len(tail) == 1 and number(tail[0])
+    elif action == "frame":
+        valid = len(tail) == 1 or len(tail) == 2 and number(tail[1])
+    elif action == "values":
+        valid = len(tail) in {2, 3} and all(number(token) for token in tail[1:])
+    elif action in {"value", "follow"}:
+        valid = len(tail) in ({3, 4} if action == "value" else {3}) and number(tail[1]) and re.fullmatch(r"[0-9]{1,9}(?:\.[0-9]{1,9})*", tail[2]) is not None and (len(tail) < 4 or number(tail[3]))
+    else:
+        valid = False
+    return "wk " + " ".join([action, *tail]) if valid else None
 
 
 def encode_request(command: str) -> bytes:

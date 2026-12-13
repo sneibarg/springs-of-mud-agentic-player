@@ -1,6 +1,7 @@
 import threading
 import tempfile
 import unittest
+import json
 from contextlib import ExitStack
 from dataclasses import replace
 from unittest.mock import Mock, patch
@@ -12,6 +13,7 @@ from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from tests.TestSituationKnowledge import SITUATION_TEXT
 from tests.test_evidence_handoff import _Player
 from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
+from som_agentic_player.control.WorldKnowledgeControl import WorldKnowledgeControl
 
 
 MODULE = "som_agentic_player.runtime.RuntimeSession."
@@ -70,6 +72,37 @@ class TestHostRuntime(unittest.TestCase):
         runtime.start().result(timeout=2)
         runtime.bootstrap().result(timeout=3)
         return runtime
+
+    def test_wk_navigation_runs_on_worker_and_reads_current_stored_snapshot(self):
+        runtime = self._runtime()
+        runtime.start().result(timeout=2)
+        self.assertEqual(json.loads(runtime.submit("wk").result(timeout=2).message)["status"], "unavailable")
+        self.player.query = Mock(return_value=KmAnswer(True, "(t)", text=SITUATION_TEXT))
+        runtime.bootstrap("areas").result(timeout=3)
+        self.player.query.side_effect = AssertionError("wk queried KM")
+        sent = list(self.sent)
+        calls = list(self.player.calls)
+        threads = []
+        original = WorldKnowledgeControl.handle
+
+        def handle(control, argument):
+            threads.append(threading.current_thread())
+            return original(control, argument)
+
+        with patch.object(WorldKnowledgeControl, "handle", autospec=True, side_effect=handle):
+            summary = json.loads(runtime.submit("wk").result(timeout=2).message)
+            self.assertEqual(summary["frames"], 8)
+            frame = json.loads(runtime.submit("wk frame *Unknown").result(timeout=2).message)
+            self.assertEqual(frame["items"][2]["facet"], "own_definition")
+            followed = json.loads(runtime.submit("wk follow 0 1 0.1").result(timeout=2).message)
+            self.assertEqual(followed["reference"], "*Look")
+        self.assertEqual(len(threads), 3)
+        self.assertTrue(all(thread is threads[0] for thread in threads))
+        self.assertIsNot(threads[0], threading.current_thread())
+        self.assertEqual(runtime.status().mode, "idle")
+        self.assertEqual(self.sent, sent)
+        self.assertEqual(self.player.calls, calls)
+        self.player.query.side_effect = None
 
     def test_selective_bootstrap_runs_through_worker_and_preserves_full_progress(self):
         runtime = self._bootstrapped()
