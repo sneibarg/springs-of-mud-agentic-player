@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 
 from som_agentic_player import Agent, AgentConfig, AgentRegistry, AgentRuntime, AuthenticatedContext, RuntimeOperationError, RuntimeOperationResult
 from som_agentic_player.net.local.RuntimeControl import RuntimeControl
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
 
 
 MODULE = "som_agentic_player.runtime.RuntimeSession."
@@ -19,7 +20,9 @@ class TestRuntimeOperations(unittest.TestCase):
         self.config = AgentConfig("http://auth", "/login")
         self.context = AuthenticatedContext.from_json({"id": "account-id", "accountName": "account", "playerCharacterList": [{"id": "character-id", "name": "Example", "level": 3}]}, auth_base_url="http://auth", jwt_token="private-token")
         self.stack.enter_context(patch(MODULE + "load_registry", return_value=AgentRegistry([Agent("agent-id", "Agent", "account", "Example")])))
-        self.stack.enter_context(patch(MODULE + "KmPlayer"))
+        player = self.stack.enter_context(patch(MODULE + "KmPlayer")).return_value
+        player.name = "Player-account-Example"
+        player.query.return_value = KmAnswer(True, "(t)", text=";;; Empty player situation\n")
         self.stack.enter_context(patch(MODULE + "_km_client"))
         session = Mock()
         session.client.connected = True

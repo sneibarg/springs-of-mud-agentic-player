@@ -26,7 +26,7 @@ For a host-provided session, library `idle()` retains the agent command lease; `
 
 ## World knowledge navigation
 
-`wk` browses the KM situation already loaded into WorldKnowledge. It returns JSON with suggested commands for opening each result and following references. It runs on the runtime worker, preserves idle/play mode, and makes no game or KM requests. The loaded snapshot can differ from later local observations or KM assertions. If no situation has been loaded, it reports `unavailable`; initialize play or bootstrap to load one. An empty loaded situation reports `loaded` with zero frames.
+`wk` browses the KM situation already loaded into WorldKnowledge. It returns JSON with suggested commands for opening each result and following references. It runs on the runtime worker, preserves idle/play mode, and makes no game or KM requests. The loaded snapshot can differ from later local observations or KM assertions. `logon <configured-agent-character>` loads it before replying, so `wk` works immediately without play or bootstrap. If no situation has been loaded, it reports `unavailable`; attached host sessions load during play or bootstrap initialization. An empty loaded situation reports `loaded` with zero frames.
 
 | Command | Result |
 | --- | --- |

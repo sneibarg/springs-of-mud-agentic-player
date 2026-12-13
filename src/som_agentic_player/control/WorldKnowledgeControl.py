@@ -31,7 +31,7 @@ class WorldKnowledgeControl:
 
     def _summary(self):
         situation = self.situation
-        return {"status": "loaded" if situation is not None else "unavailable", "source": "stored_km_situation", "player": self._label(situation.player_name) if situation is not None else None, "frames": len(situation.frames) if situation is not None else 0, "assertions": sum(len(frame.assertions) for frame in situation.frames) if situation is not None else 0, "usage": WK_USAGE, "next": "wk frames" if situation is not None else None, "note": "Browsing the stored snapshot. Frame, assertion, and value indices start at zero." if situation is not None else "No KM situation has been loaded. Initialize play or bootstrap first."}
+        return {"status": "loaded" if situation is not None else "unavailable", "source": "stored_km_situation", "player": self._label(situation.player_name) if situation is not None else None, "frames": len(situation.frames) if situation is not None else 0, "assertions": sum(len(frame.assertions) for frame in situation.frames) if situation is not None else 0, "usage": WK_USAGE, "next": "wk frames" if situation is not None else None, "note": "Browsing the stored snapshot. Frame, assertion, and value indices start at zero." if situation is not None else "No KM situation has been loaded. Log on as the configured agent character; attached host sessions load on play or bootstrap."}
 
     def _navigate(self, parts):
         action, *args = parts

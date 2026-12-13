@@ -179,7 +179,9 @@ class RuntimeSession:
         if verb == "connect":
             return self._change_session(lambda: self.account.connect(argument, strict=True))
         if verb == "logon":
-            return self._change_session(lambda: self.account.logon(argument, strict=True))
+            message = self._change_session(lambda: self.account.logon(argument, strict=True))
+            self._load_logon_knowledge()
+            return message
         if verb == "output" and argument.startswith("file"):
             path = argument.partition(" ")[2]
             try:
@@ -191,6 +193,21 @@ class RuntimeSession:
                 raise RuntimeOperationError("output_failed", f"Session file was not written: {exc.__class__.__name__}", operation=verb, retryable=True) from None
             return self.control.handle("output")
         return self.control.handle(command)
+
+    def _load_logon_knowledge(self) -> None:
+        account = self.account
+        if not account.logged_on or account.character.name.lower() != self.agent.character_name.lower() or account.auth.account_name.lower() != self.agent.account_name.lower():
+            return
+        try:
+            binding = SessionBinding(account, self.agent, self.player, self.memory)
+        except (KmError, LookupError) as exc:
+            raise RuntimeOperationError("knowledge_load_failed", f"Player situation could not be loaded: {exc}", operation="logon", retryable=True) from exc
+        knowledge = WorldKnowledge()
+        try:
+            _load_player_situation(binding, knowledge, account, self.emit)
+        except RuntimeOperationError as exc:
+            raise RuntimeOperationError(exc.code, str(exc), operation="logon", retryable=exc.retryable) from exc
+        self.knowledge = knowledge
 
     def on_play(self) -> None:
         if self.engine is None or self._needs_full_bootstrap:
@@ -210,7 +227,7 @@ class RuntimeSession:
         if branch:
             if self.engine is not None and not self.engine.observe():
                 raise HostSessionBusy("The pending agent response is not fully observed")
-            knowledge = self.engine.knowledge if self.engine is not None else self.persistence.knowledge if self.persistence is not None else None
+            knowledge = self.engine.knowledge if self.engine is not None else self.knowledge if self.knowledge is not None else self.persistence.knowledge if self.persistence is not None else None
             self._needs_full_bootstrap = self._needs_full_bootstrap or self.engine is None
             self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, force=True, checkpoint_knowledge=knowledge, branch=branch, emit=self.emit)
         else:

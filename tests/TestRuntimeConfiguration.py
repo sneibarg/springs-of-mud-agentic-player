@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from som_agentic_player import Agent, AgentConfig, AgentRegistry, AgentRuntime, AuthenticatedContext, RuntimeOperationError
 from som_agentic_player.net.rest.AuthClient import AuthClient
 from som_agentic_player.net.telnet.PlayerSession import PlayerSession
+from som_agentic_player.net.rest.KmAnswer import KmAnswer
 
 
 MODULE = "som_agentic_player.runtime.RuntimeSession."
@@ -28,6 +29,8 @@ class TestRuntimeConfiguration(unittest.TestCase):
         self.stack.enter_context(patch(MODULE + "load_registry", return_value=AgentRegistry([self.agent])))
         self.stack.enter_context(patch(MODULE + "_km_client"))
         self.player = self.stack.enter_context(patch(MODULE + "KmPlayer"))
+        self.player.return_value.name = "Player-service_2daccount-ServiceCharacter"
+        self.player.return_value.query.return_value = KmAnswer(True, "(t)", text=";;; Empty player situation\n")
         self.catalog = self.stack.enter_context(patch(MODULE + "ConnectionCatalog.load", side_effect=AssertionError("saved credentials were read")))
         self.checkpoints = self.stack.enter_context(patch(MODULE + "CheckpointStore", side_effect=AssertionError("implicit checkpoint path was used")))
         response = SimpleNamespace(raise_for_status=lambda: None, headers={"Authorization": "host-jwt-token"}, json=lambda: self.packet)
