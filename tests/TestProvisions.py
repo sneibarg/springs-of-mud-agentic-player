@@ -22,10 +22,11 @@ from som_agentic_player.memory.InferenceRequest import InferenceRequest
 from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.PlaySession import PlaySession
 from som_agentic_player.memory.ProvisionSource import ProvisionSource
-from som_agentic_player.memory.ProvisionState import ProvisionState
+from som_agentic_player.memory.ProvisionState import ProvisionEntry, ProvisionState
+from som_agentic_player.memory.SessionItem import SessionItem
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
-from som_agentic_player.observe.ProvisionReading import inventory, shop_offers
+from som_agentic_player.observe.ProvisionReading import container_holds, equipment, inventory, shop_offers
 from som_agentic_player.play.GameplayEngine import GameplayEngine
 from som_agentic_player.session.RuntimeCheckpoint import RuntimeCheckpoint
 from tests.test_gameplay_engine import _QueueClient, _channel, _SCORE
@@ -56,6 +57,19 @@ def source_record(pipeline, rows, command="list"):
     return pipeline.provision_sources(rows, raw)
 
 
+def empty_supply(knowledge):
+    supply = ProvisionSupply((), (), (), (), (), (True, True, True))
+    result = SimpleNamespace(status="empty", value=supply, request=SimpleNamespace(player_name="Player-A"))
+    knowledge.provision_supply = lambda: result
+    knowledge.is_current = lambda value: value is result
+
+
+def place_item(memory, item):
+    room = memory.room_by_id(memory.session.room.room_id)
+    memory.remember_room(room.name, room_id=room.room_id, items=[item])
+    return memory.room_by_id(room.room_id).items[0]
+
+
 def typed_answers():
     return ["((:seq *Shop))", "((:seq *Food))", "((:seq *Water *Gap))", '((:seq (:args *Shop "Bakery" *Room nil (:seq "waterskin"))))', '((:seq (:args *Food "bread" *Shop)))', '((:seq (:args *Water "water" fill nil *Room "waterskin") (:args *Gap "mystery" nil nil nil nil)))', "((:seq *Shop))", "((:seq *Food))", "((:seq *Water))", "((:seq *Gap))"]
 
@@ -65,6 +79,13 @@ class TestProvisions(unittest.TestCase):
         rows = inventory(["You are carrying:", "( 2) a loaf of bread", "     a waterskin"])
         self.assertEqual([(row.name, row.count, row.kind, row.aliases) for row in rows], [("a loaf of bread", 2, "", None), ("a waterskin", 1, "", None)])
         self.assertEqual(inventory(["You are carrying:", " Nothing."]), [])
+        worn = equipment(["You are using:", "<worn about waist>    a waterskin", "<held>               a torch"])
+        self.assertEqual([(row.slot, row.name, row.worn) for row in worn], [("worn about waist", "a waterskin", True), ("held", "a torch", True)])
+        self.assertEqual(equipment(["You are using:", "Nothing."]), [])
+        self.assertIsNone(equipment(["You are using:", "a waterskin"]))
+        self.assertEqual(container_holds(["a leather bag holds", "     a loaf of bread", "( 2) a torch"]), [{"name": "a loaf of bread", "count": 1}, {"name": "a torch", "count": 2}])
+        self.assertEqual(container_holds(["a leather bag holds", "     Nothing."]), [])
+        self.assertEqual(container_holds(["It is closed."]), "It is closed.")
         for lines in (["You are carrying:"], ["You are carrying:", "Nothing.", "a sword"], ["You are blind."], ["You are carrying:", "You say 'bread'."]):
             self.assertIsNone(inventory(lines))
 
@@ -198,6 +219,8 @@ class TestProvisions(unittest.TestCase):
         session = PlaySession(provisions=state)
         self.assertEqual(PlaySession.from_json(json.loads(json.dumps(session.to_review()))).provisions, state)
         self.assertIsNone(PlaySession.from_json({}).provisions.hungry)
+        self.assertEqual(PlaySession.from_json({}).provisions.equipped_status, "unknown")
+        self.assertEqual(PlaySession.from_json({}).provisions.fountains, [])
         for data in ({"hungry": "true"}, {"revision": -1}, {"inventory": [{"name": "x", "count": 0}]}, {"inventory_status": "trusted"}):
             with self.assertRaises(ValueError):
                 ProvisionState.from_json(data)
@@ -329,6 +352,7 @@ class TestProvisions(unittest.TestCase):
             self.assertEqual(bool(rows), command == "fill waterskin")
             if rows:
                 self.assertEqual((rows[0]["room_id"], rows[0]["means"], rows[0]["vessel"]), (memory.session.room.room_id, "fill", "waterskin"))
+            self.assertEqual(memory.session.provisions.fountains, [])
 
     def test_buy_requires_current_listing_money_reserve_and_unique_offering(self):
         memory, knowledge, pipeline, client, engine = setup()
@@ -423,3 +447,99 @@ class TestProvisions(unittest.TestCase):
         state.need("thirsty", True, "fresh notice")
         engine.provisions.choose()
         self.assertEqual(knowledge.provision_supply.call_count, 3)
+
+    def test_equipped_vessel_is_drunk_in_place_when_its_contents_are_known(self):
+        memory, knowledge, pipeline, client, engine = setup()
+        state = memory.session.provisions
+        state.need("thirsty", True, "notice")
+        pipeline.receive(["You are carrying:", "a waterskin"], "inventory", origin="gameplay", prompt=PROMPT)
+        pipeline.receive(["Object 'waterskin skin' is type drink_con, extra flags none.", "It holds clear-colored water."], "cast 'identify' waterskin", origin="gameplay", prompt=PROMPT)
+        pipeline.receive(["It's about half-filled with a clear liquid."], "look in waterskin", origin="gameplay", prompt=PROMPT)
+        pipeline.receive(["You wear a waterskin on your waist."], "wear waterskin", origin="gameplay", prompt=PROMPT)
+        self.assertEqual(state.inventory_status, "unknown")
+        self.assertIs(state.assessed["waterskin"]["nonempty"], True)
+        pipeline.receive(["You are carrying:", "Nothing."], "inventory", origin="gameplay", prompt=PROMPT)
+        pipeline.receive(["You are using:", "<worn about waist>    a waterskin"], "equipment", origin="gameplay", prompt=PROMPT)
+        self.assertEqual([(row.slot, row.name, row.kind, row.nonempty) for row in state.equipped], [("worn about waist", "a waterskin", "vessel", True)])
+        self.assertEqual(engine.provisions.choose().command, "drink waterskin")
+        self.assertFalse(any(command.startswith("remove") or "identify" in command for command in [engine.provisions.choose().command]))
+
+    def test_unknown_worn_rows_and_closed_or_nested_containers_are_reported_without_retrieval(self):
+        memory, knowledge, pipeline, client, engine = setup()
+        state = memory.session.provisions
+        state.need("hungry", True, "notice")
+        pipeline.receive(["You are carrying:", "a leather bag"], "inventory", origin="gameplay", prompt=PROMPT)
+        pipeline.receive(["Object 'bag leather' is type container, extra flags none.", "Capacity: 50."], "cast 'identify' bag", origin="gameplay", prompt=PROMPT)
+        self.assertEqual(state.assessed["bag"]["kind"], "container")
+        self.assertEqual(engine.provisions.choose().command, "look in bag")
+        pipeline.receive(["a leather bag holds", "     a loaf of bread"], "look in bag", origin="gameplay", prompt=PROMPT)
+        self.assertEqual(state.assessed["bag"]["contents"], [{"name": "a loaf of bread", "count": 1}])
+        pipeline.receive(["You are using:", "<held>               a waterskin"], "equipment", origin="gameplay", prompt=PROMPT)
+        empty_supply(knowledge)
+        proposal = engine.provisions.choose()
+        self.assertEqual(proposal.command, "")
+        self.assertIn("retrieval is not attempted", state.reason)
+        self.assertNotIn("get", proposal.command)
+        state.assessed.clear()
+        pipeline.receive(["Object 'bag leather' is type container, extra flags none."], "cast 'identify' bag", origin="gameplay", prompt=PROMPT)
+        pipeline.receive(["It is closed."], "look in bag", origin="gameplay", prompt=PROMPT)
+        self.assertTrue(state.assessed["bag"]["closed"])
+        self.assertNotIn("contents", state.assessed["bag"])
+        self.assertNotEqual(engine.provisions.choose().command, "get bread")
+
+    def test_unclassified_equipment_is_not_an_identify_or_drink_target(self):
+        memory, knowledge, pipeline, client, engine = setup()
+        state = memory.session.provisions
+        state.need("thirsty", True, "notice")
+        state.inventory_status = "complete"
+        state.equipped_status = "complete"
+        state.equipped = [ProvisionEntry("a waterskin", slot="held", worn=True)]
+        empty_supply(knowledge)
+        proposal = engine.provisions.choose()
+        self.assertEqual(proposal.command, "")
+        self.assertIn("a waterskin", state.reason)
+        self.assertNotIn("identify", proposal.command)
+        self.assertNotIn("drink", proposal.command)
+
+    def test_explicit_fountain_drink_is_remembered_and_reused_without_a_vessel(self):
+        memory, knowledge, pipeline, client, engine = setup()
+        state = memory.session.provisions
+        prose = SessionItem("A fountain of water flows here.", line="A fountain of water flows here.", source="object", keyword_known=False)
+        place_item(memory, prose)
+        state.need("thirsty", True, "notice")
+        state.inventory_status = "complete"
+        state.equipped_status = "complete"
+        empty_supply(knowledge)
+        self.assertEqual(engine.provisions.choose().command, "")
+        self.assertEqual(state.fountains, [])
+        pipeline.receive(["You drink water from a fountain."], "drink fountain", origin="gameplay", prompt=PROMPT)
+        self.assertEqual([(row["selector"], row["item_id"]) for row in state.fountains], [("fountain", "")])
+        self.assertFalse(any(record.kind == "provision_sources" for record in memory.session.evidence.records))
+        state.task.clear()
+        state.inventory_status = "complete"
+        state.inventory = []
+        state.equipped_status = "complete"
+        state.equipped = []
+        state.need("thirsty", True, "notice")
+        self.assertEqual(engine.provisions.choose().command, "drink fountain")
+
+    def test_a_fountain_selector_binds_to_known_keywords_and_stops_when_that_object_is_gone(self):
+        memory, knowledge, pipeline, client, engine = setup()
+        state = memory.session.provisions
+        stored = place_item(memory, SessionItem("fountain water", line="A fountain of water flows here.", source="object", keyword_known=False, selector_keywords=["fountain", "water"]))
+        pipeline.receive(["You drink water from a fountain."], "drink fountain", origin="gameplay", prompt=PROMPT)
+        self.assertEqual(state.fountains[0]["item_id"], stored.item_id)
+        self.assertEqual(state.fountains[0]["selector"], "fountain")
+        place_item(memory, SessionItem("A sword lies here.", line="A sword lies here.", source="object", keyword_known=False))
+        state.task.clear()
+        state.inventory_status = "complete"
+        state.inventory = []
+        state.equipped_status = "complete"
+        state.need("thirsty", True, "notice")
+        self.assertEqual(engine.provisions._fountain_selector(), "")
+        self.assertNotEqual(engine.provisions.choose().command, "drink fountain")
+
+    def test_container_and_fountain_records_round_trip_and_legacy_checkpoints_still_load(self):
+        state = ProvisionState(inventory_status="complete", equipped_status="complete", equipped=[ProvisionEntry("a waterskin", slot="held", worn=True, kind="vessel", aliases=["waterskin"], nonempty=True, liquid="water")], fountains=[{"room_id": "Room-1", "selector": "fountain", "item_id": "", "source_id": "obs"}], assessed={"bag": {"kind": "container", "aliases": ["bag"], "nonempty": None, "contents": [{"name": "a loaf of bread", "count": 1}]}})
+        self.assertEqual(ProvisionState.from_json(json.loads(json.dumps(state.to_review()))), state)
+        self.assertEqual(PlaySession.from_json({}).provisions.equipped, [])

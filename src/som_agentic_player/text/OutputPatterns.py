@@ -30,6 +30,8 @@ OUTPUT_PATTERNS = {
     'wealth_quote': (r"^I'll give you (?P<silver>\d+) silver and (?P<gold>\d+) gold coins for (?P<name>.+)\.$", 0, 'fullmatch'),
     'provision_need': (r'^You are (?P<need>hungry|thirsty)\.$', 0, 'fullmatch'),
     'provision_inventory_row': (r'^(?:\(\s*(?P<count>[1-9]\d*)\)\s+)?(?P<name>\S.+)$', 0, 'fullmatch'),
+    'provision_equipment_row': (r'^<(?P<slot>[^>]+)>\s+(?P<name>\S.*?)\s*$', 0, 'fullmatch'),
+    'provision_container': (r'^(?P<short>\S.+) holds$', 0, 'fullmatch'),
     'provision_shop_row': (r'^\[\s*(?P<level>\d+)\s+(?P<price>\d+)\s+(?P<quantity>--|[1-9]\d*)\s*\]\s+(?P<name>\S.+)$', 0, 'fullmatch'),
     'provision_identify': (r"^Object '(?P<name>.+)' is type (?P<kind>[a-z_]+), extra flags .+\.$", 0, 'fullmatch'),
     'provision_liquid': (r'^It holds .+-colored (?P<liquid>.+)\.$', 0, 'fullmatch'),

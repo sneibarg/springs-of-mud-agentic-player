@@ -1,6 +1,22 @@
 # Provision locations and inventory-first need handling
 
-Filed 2026-12-20 21:08:26 America/New_York. Proposal only; no runtime or companion code changes.
+Filed 2026-12-20 21:08:26 America/New_York.
+
+## Current runtime follow-up
+
+Reviewed 2026-12-25 against the agentic player. The sections below this table are the filed proposal.
+
+The six proposed modules are in the runtime. Exact hunger and thirst notices latch locally, including promptless bootstrap notices, and play checks carried stock before a remembered source. `ProvisionGameplay` runs after combat handling and room refresh, and before training, exploration, and elective goals. Attributed shop, food, and drink evidence publishes the player-scoped KM indexes. The provision view reads open shops, both supplies, evidence gaps, and index presence. A checkpoint restore keeps that source evidence and starts the live session with unknown needs and inventory. Eating or drinking waits for satiation, quenching, or a complete score before it clears a need.
+
+| Priority | Status | Current runtime |
+| --- | --- | --- |
+| 1 | Open. Drop live hunger, thirst, carried stock, item assessments, and the current shop listing when the host takes manual control or the account session changes. | `manual` and an in-process session change clear coins. The same session can then eat, drink, or buy from the previous snapshot. A checkpoint restore already starts a fresh session. |
+| 2 | Open. Inspect a shop listing, keep unclassified rows as candidates, and buy one confirmed selector from a page with more than one offering, including the first offering that is not yet a KM source. | `list` can record the shop and keeper. `buy` runs only for a food or drink the provision view already returned, and only when that page has a single row. |
+| 3 | Open. Keep an unavailable-source wait on the session so a new engine honors it. | The five-second backoff lives on `ProvisionGameplay`. Attempt counts already survive on `ProvisionState`. Manual control and a new bootstrap each build a new engine. |
+| 4 | Resolved in the runtime. Report supplies inside containers and on equipped vessels, and drink from an equipped vessel when its contents are known. | A complete `equipment` page records worn rows. Wear and remove keep a confirmed vessel or container assessment, and `drink <selector>` uses an equipped vessel in place when its contents are known. A confirmed container is inspected once with `look in`. Nested rows are recorded. Retrieval and worn identify probes are not attempted. |
+| 5 | Resolved in the runtime. Drink from a fountain with no carried vessel, and remember that fountain's own command selector. | A successful explicit `drink <selector>` stores that selector locally for the room. Later thirst, with no confirmed vessel, sends it again when the bound object is still here, its known keywords still match, or the drink was not tied to one object. A room sentence is not a selector. Bare `drink` is not sent, and the selector is not a KM drink source. |
+
+Items 4 and 5 were implemented in the runtime on 2026-12-25. Rows 1–3 remain open.
 
 ## Recommendation and scope
 

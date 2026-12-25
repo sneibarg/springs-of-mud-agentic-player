@@ -3,7 +3,7 @@ import time
 from dataclasses import replace
 
 from som_agentic_player.play.GameplayProposal import GameplayProposal
-from som_agentic_player.observe.ProvisionReading import keeper
+from som_agentic_player.observe.ProvisionReading import keeper, nested_report
 from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 
 
@@ -45,11 +45,11 @@ class ProvisionGameplay:
         """Ask each provisioning decision once, in order, and send the first command it returns."""
         if not self.memory.session.provisions.needed:
             return None
-        proposal = self._room_gate() or self._score_check() or self._inventory()
+        proposal = self._room_gate() or self._score_check() or self._inventory() or self._equipment()
         if proposal is not None:
             return proposal
         assessed = self._recorded_assessments()
-        return self._carried(assessed) or self._identify() or self._retry_wait() or self._known_sources(assessed)
+        return self._carried(assessed) or self._identify() or self._containers(assessed) or self._fountain(assessed) or self._retry_wait() or self._known_sources(assessed)
 
     def _room_gate(self):
         session = self.memory.session
@@ -69,6 +69,18 @@ class ProvisionGameplay:
             return self._proposal("inventory") or self._wait("Inventory is unavailable or its check already failed")
         if status != "complete":
             return self._wait("A complete visible inventory is required")
+        return None
+
+    def _equipment(self):
+        """Worn rows are reported before use. A missing equipment command does not block carried food."""
+        state = self.memory.session.provisions
+        if state.equipped_status != "unknown":
+            return None
+        proposal = self._proposal("equipment")
+        if proposal is not None:
+            return proposal
+        if not self.memory.session.command_available("equipment"):
+            state.equipped_status = "unavailable"
         return None
 
     def _recorded_assessments(self):
@@ -112,6 +124,44 @@ class ProvisionGameplay:
         if state.thirsty is True and item["nonempty"]:
             return self._proposal("drink " + selector)
         return None
+
+    def _containers(self, assessed):
+        """Record one level of a confirmed container. Do not get, and do not walk nested bags."""
+        for selector, item in assessed.items():
+            if item.get("kind") != "container" or "contents" in item or item.get("closed") is True:
+                continue
+            proposal = self._proposal("look in " + selector)
+            if proposal is not None:
+                return proposal
+        return None
+
+    def _fountain(self, assessed):
+        """Drink a remembered selector when no confirmed vessel is on hand. Never send bare drink."""
+        state = self.memory.session.provisions
+        if state.thirsty is not True or any(item.get("kind") == "vessel" for item in assessed.values()):
+            return None
+        selector = self._fountain_selector()
+        if not selector:
+            return None
+        return self._proposal("drink " + selector)
+
+    def _fountain_selector(self):
+        state = self.memory.session.provisions
+        visit = self.memory.session.room
+        room = self.memory.room_by_id(visit.room_id)
+        items = room.items if room is not None else []
+        for row in state.fountains:
+            if row.get("room_id") != visit.room_id:
+                continue
+            selector = row.get("selector") or ""
+            if re.fullmatch(r"[A-Za-z][A-Za-z0-9'-]*", selector) is None:
+                continue
+            item_id = row.get("item_id") or ""
+            present = bool(item_id) and any(item.item_id == item_id for item in items)
+            keyword = any(item.matches_keyword(selector) is True for item in items)
+            if present or keyword or not item_id:
+                return selector
+        return ""
 
     def _eat_carried(self, assessed):
         if self.memory.session.provisions.hungry is not True:
@@ -280,4 +330,11 @@ class ProvisionGameplay:
         return self._proposal("list")
 
     def _no_source(self):
+        state = self.memory.session.provisions
+        nested = nested_report(state.assessed)
+        if nested:
+            return self._wait(nested, retry=True)
+        worn = [entry.name for entry in state.equipped if not entry.kind]
+        if worn:
+            return self._wait("Equipped items are visible and unclassified: " + "; ".join(worn), retry=True)
         return self._wait("No confirmed accessible carried provision or usable known source; item types, routes, stock, funds, or vessel-seller evidence may be missing", retry=True)
