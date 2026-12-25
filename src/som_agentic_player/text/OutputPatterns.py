@@ -26,6 +26,17 @@ _MOVEMENT_DENIAL = r"cannot go|can['’]t go|couldn['’]t escape|could not esca
 
 
 OUTPUT_PATTERNS = {
+    'wealth_worth': (r'^You have (?P<gold>\d+) gold(?:, | and )(?P<silver>\d+) silver(?:, and [+-]?\d+ experience \([+-]?\d+ exp to level\))?\.$', 0, 'fullmatch'),
+    'wealth_quote': (r"^I'll give you (?P<silver>\d+) silver and (?P<gold>\d+) gold coins for (?P<name>.+)\.$", 0, 'fullmatch'),
+    'provision_need': (r'^You are (?P<need>hungry|thirsty)\.$', 0, 'fullmatch'),
+    'provision_inventory_row': (r'^(?:\(\s*(?P<count>[1-9]\d*)\)\s+)?(?P<name>\S.+)$', 0, 'fullmatch'),
+    'provision_shop_row': (r'^\[\s*(?P<level>\d+)\s+(?P<price>\d+)\s+(?P<quantity>--|[1-9]\d*)\s*\]\s+(?P<name>\S.+)$', 0, 'fullmatch'),
+    'provision_identify': (r"^Object '(?P<name>.+)' is type (?P<kind>[a-z_]+), extra flags .+\.$", 0, 'fullmatch'),
+    'provision_liquid': (r'^It holds .+-colored (?P<liquid>.+)\.$', 0, 'fullmatch'),
+    'provision_contents': (r"^(?:(?P<empty>It is empty\.)|It's (?:(?:less than|about|more than) half-|partly )?filled with a (?P<color>.+) liquid\.)$", 0, 'fullmatch'),
+    'provision_money': (r'^You have scored [+-]?\d+ exp, and have (?P<gold>\d+) gold and (?P<silver>\d+) silver coins\.$', 0, 'fullmatch'),
+    'provision_bought': (r'^You buy (?P<name>.+) for (?P<price>\d+) silver\.$', 0, 'fullmatch'),
+    'provision_filled': (r'^You fill (?P<vessel>.+) with (?P<liquid>.+) from (?P<source>.+)\.$', 0, 'fullmatch'),
     'social_catalog': (_social_pattern(), re.IGNORECASE, 'fullmatch'),
     'named_speech': (r'^(?P<actor>[^:\r\n]+): (?P<message>.*)$', 0, 'fullmatch'),
     'spell_notice': (r"^.+ appears to be blinded\.$|^The shield protecting .+ vanishes\.$|^The white aura around .+'s body vanishes\.$|^Your sores vanish\.$|^The (?:red|gold) in your vision disappears\.$", 0, 'fullmatch'),
@@ -47,6 +58,7 @@ OUTPUT_PATTERNS = {
     'score_level': ('^You are .+?, level (?P<level>\\d+), (?P<age>\\d+) years old \\((?P<hours>\\d+) hours\\)\\.$', 0, 'match'),
     'score_vitals': (r'^You have (?P<hit>[+-]?\d+)/(?P<max_hit>\d+) hit, [+-]?\d+/\d+ mana, [+-]?\d+/\d+ movement\.$', 0, 'fullmatch'),
     'score_exp': (r'^You need (?P<exp>[+-]?\d+) exp to level\.$', 0, 'fullmatch'),
+    'score_lessons': (r'^You have (?P<practices>\d+) practices and (?P<trains>\d+) training sessions\.?$', 0, 'fullmatch'),
     'score_position': ('^You are (?P<position>standing|resting|sitting|sleeping|fighting)\\.$', 0, 'match'),
     'experience': ('^You receive (?P<amount>[+-]?\\d+) experience points\\.$', 0, 'fullmatch'),
     'death': ('^(?P<name>.+?) is DEAD!!$', 0, 'fullmatch'),

@@ -79,7 +79,7 @@ class TestPlaySession(unittest.TestCase):
     def test_score_parser_requires_a_complete_progress_page(self):
         self.assertIsNone(parse_score(["You have 5/40 hit, 10/20 mana, 30/40 movement.", "You are fighting."]))
         score = parse_score(["You are Example the novice, level 2, 17 years old (3 hours).", "You have 25/40 hit, 100/100 mana, 100/100 movement.", "You need 500 exp to level.", "You are standing."])
-        self.assertEqual(asdict(score), {"level": 2, "hours": 3, "exp_to_level": 500, "hit": 25, "max_hit": 40, "position": "standing"})
+        self.assertEqual(asdict(score), {"level": 2, "hours": 3, "exp_to_level": 500, "hit": 25, "max_hit": 40, "position": "standing", "practices": None, "trains": None})
 
 
 if __name__ == "__main__":

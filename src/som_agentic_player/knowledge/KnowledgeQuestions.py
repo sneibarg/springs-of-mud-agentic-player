@@ -20,6 +20,14 @@ def commands(request):
     return PreparedQuestion(request, [index, rows(index, ("som-command-name", "som-command-category", "som-command-help", "som-command-allowed"))])
 
 
+def provisions(request):
+    view = request_frame(request, "ProvisionView")
+    root = player_frame(request.player_name)
+    indexes = [f"(the som-known-{kind} of {root})" for kind in ("shop", "food", "drink")]
+    projections = [rows(indexes[0], ("som-shop-name", "som-shop-room", "som-shop-keeper", "som-shop-vessel")), rows(indexes[1], ("som-food-name", "som-supply-shop")), rows(indexes[2], ("som-drink-name", "som-drink-means", "som-supply-shop", "som-fountain-room", "som-drink-vessel"))]
+    return PreparedQuestion(request, [now_has(view, [("instance-of", "Som-Provision-View")]), *indexes, *projections, *(f"(the {slot} of {view})" for slot in ("som-open-shop", "som-food-supply", "som-drink-supply", "som-provision-needs-evidence"))], query_start=1)
+
+
 def area(request, level):
     projection = request_frame(request, "AreaProgress")
     view = request_frame(request, "AreaView")

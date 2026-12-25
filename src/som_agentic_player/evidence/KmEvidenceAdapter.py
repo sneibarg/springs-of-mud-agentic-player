@@ -6,6 +6,8 @@ from som_agentic_player.evidence.EvidenceProjection import EvidenceProjection
 from som_agentic_player.evidence.KmGearEvidence import boolean, required_text, source_forms, state_forms
 from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, goal_view_frame, km_string, now_has, player_frame, seq, token
 from som_agentic_player.km.WorldFrameNames import WorldFrameNames
+from som_agentic_player.evidence.KmClassRace import forms as class_race_forms
+from som_agentic_player.evidence.KmProvisionEvidence import source_forms as provision_forms
 
 
 class KmEvidenceAdapter:
@@ -33,6 +35,8 @@ class KmEvidenceAdapter:
         return projection.plan(record.sequence, proceed=proceed if proceed is not None else lambda: True)
 
     def _plan(self, record, state) -> EvidenceMapping:
+        if record.kind == "server_response" and record.source == "server" and isinstance(record.payload, dict) and record.payload.get("complete") is True:
+            state["provision_raw"] = {**state["provision_raw"], record.observation_id: record.command}
         if not record.transferable:
             return self._result(record, (), (), local=True)
         payload = record.payload
@@ -112,6 +116,16 @@ class KmEvidenceAdapter:
                 if any(source.get("room_id") not in state["rooms"] for source in payload["sources"]):
                     raise ValueError("Gear sources require observed explored rooms")
                 forms = source_forms(self.player_name, record.observation_id, payload, state["sources"], names=WorldFrameNames(self.player_name, state["room_names"], state["mobile_names"]))
+            elif record.kind == "provision_sources":
+                if record.source != "server" or not record.source_ids or any(identifier not in state["provision_raw"] for identifier in record.source_ids):
+                    raise ValueError("Provision sources require attributed server evidence")
+                if not isinstance(payload.get("sources"), list) or any(not isinstance(row, dict) for row in payload["sources"]):
+                    raise ValueError("Provision sources must be ordered objects")
+                if any(identifier not in record.source_ids for row in payload.get("sources", []) for identifier in row.get("source_ids", [])):
+                    raise ValueError("Provision source provenance must be linked by its record")
+                forms = provision_forms(self.player_name, payload, state, WorldFrameNames(self.player_name, state["room_names"], state["mobile_names"]))
+            elif record.kind in {"class_race", "character"}:
+                forms = class_race_forms(self.player_name, payload)
             else:
                 missing.append(f"No KM mapping for {record.kind}")
             unsupported = sorted({event["kind"] for event in payload.get("events", []) if event.get("kind") in {"environment", "utterance", "social", "exchange", "combat", "arrival", "departure", "unclassified"}})
@@ -242,13 +256,16 @@ class KmEvidenceAdapter:
             if kind != "player":
                 mark = being.get("consider_mark", "")
                 npc_type = being.get("npc_type", "")
-                if mark not in {"", "shopkeeper", "mota", "pet", "charmed", "mobile", "room", "refused"} or npc_type not in {"", "shopkeeper", "healer", "trainer", "practicer", "changer", "pet", "charmed"} or being.get("attackable") is not None and not isinstance(being["attackable"], bool):
+                if mark not in {"", "shopkeeper", "mota", "pet", "charmed", "mobile", "room", "refused"} or npc_type not in {"", "shopkeeper", "healer", "trainer", "practitioner", "changer", "pet", "charmed"} or being.get("attackable") is not None and not isinstance(being["attackable"], bool):
                     raise ValueError("Invalid NPC consider classification")
                 if (mark or npc_type or being.get("attackable") is not None) and record.source != "server":
                     raise ValueError("NPC classification requires server consider evidence")
                 npc = names.npc(identifier, being["name"])
                 state["npcs"][identifier] = npc
-                forms.append(now_has(npc, [("instance-of", "Som-Npc"), ("som-npc-name", km_string(being["name"])), ("som-consider-mark", token(mark) if mark else "nil"), ("som-npc-type", token(npc_type) if npc_type else "nil")]))
+                pairs = [("instance-of", "Som-Npc"), ("som-npc-name", km_string(being["name"])), ("som-consider-mark", token(mark) if mark else "nil"), ("som-npc-type", token(npc_type) if npc_type else "nil")]
+                if npc_type in {"practitioner", "trainer"} and being.get("room_id") in state["rooms"]:
+                    pairs.append(("som-mobile-last-room", names.room(being["room_id"])))
+                forms.append(now_has(npc, pairs))
             else:
                 state["npcs"].pop(identifier, None)
             if being.get("attackable") is False or being.get("consider_mark") in {"shopkeeper", "mota", "pet", "charmed"}:

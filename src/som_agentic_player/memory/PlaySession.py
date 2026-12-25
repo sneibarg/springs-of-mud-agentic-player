@@ -13,6 +13,9 @@ from som_agentic_player.memory.CommandList import CommandList
 from som_agentic_player.memory.KnownCommand import KnownCommand
 from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.PlayClock import PlayClock
+from som_agentic_player.memory.ProvisionState import ProvisionState
+from som_agentic_player.memory.TrainingState import TrainingState
+from som_agentic_player.memory.WealthState import WealthState
 from som_agentic_player.memory.RoomVisit import RoomVisit
 from som_agentic_player.util.SharedUtil import SharedUtil
 
@@ -22,6 +25,9 @@ class PlaySession:
     """Live process state owned by WorkingMemory, independent of the engine."""
 
     inference: InferenceState = field(default_factory=InferenceState)
+    provisions: ProvisionState = field(default_factory=ProvisionState)
+    training: TrainingState = field(default_factory=TrainingState)
+    wealth: WealthState = field(default_factory=WealthState)
     intent: GameplayIntent = field(default_factory=GameplayIntent)
     explore: ExploreState = field(default_factory=ExploreState)
     km_save: KmSaveState = field(default_factory=KmSaveState)
@@ -59,7 +65,7 @@ class PlaySession:
         self.combat.note_score(hit, max_hit, position)
 
     def to_review(self) -> dict:
-        return {"km_save": self.km_save.to_review(), "recovery_pending": self.recovery_pending, "intent": self.intent.to_review(), "explore": self.explore.to_review(), "inference": self.inference.to_review(), "identity": self.identity.to_review() if self.identity is not None else None, "handoff": self.handoff.to_review(), "evidence": self.evidence.to_review(), "bootstrap": self.bootstrap.to_review(), "progress": asdict(self.progress), "room": self.room.to_review(), "combat": self.combat.to_review(), "pending_action": asdict(self.pending_action) if self.pending_action is not None else None, "last_prompt": self.last_prompt, "look_unread": self.look_unread, "score_unread": self.score_unread, "areas_unread": self.areas_unread, "observation_lines": list(self.observation_lines), "observation_source_ids": list(self.observation_source_ids), "available_commands": [command.name for command in self.available_commands.records()], "commands_observed": self.commands_observed}
+        return {"wealth": self.wealth.to_review(), "provisions": self.provisions.to_review(), "training": self.training.to_review(), "km_save": self.km_save.to_review(), "recovery_pending": self.recovery_pending, "intent": self.intent.to_review(), "explore": self.explore.to_review(), "inference": self.inference.to_review(), "identity": self.identity.to_review() if self.identity is not None else None, "handoff": self.handoff.to_review(), "evidence": self.evidence.to_review(), "bootstrap": self.bootstrap.to_review(), "progress": asdict(self.progress), "room": self.room.to_review(), "combat": self.combat.to_review(), "pending_action": asdict(self.pending_action) if self.pending_action is not None else None, "last_prompt": self.last_prompt, "look_unread": self.look_unread, "score_unread": self.score_unread, "areas_unread": self.areas_unread, "observation_lines": list(self.observation_lines), "observation_source_ids": list(self.observation_source_ids), "available_commands": [command.name for command in self.available_commands.records()], "commands_observed": self.commands_observed}
 
     @classmethod
     def from_json(cls, data: dict) -> "PlaySession":
@@ -68,4 +74,4 @@ class PlaySession:
         if not isinstance(payload.get("commands_observed", False), bool):
             raise ValueError("commands_observed must be a boolean")
         available = CommandList.from_json([{"name": name} for name in payload.get("available_commands", [])])
-        return cls(km_save=KmSaveState.from_json(payload.get("km_save", {})), recovery_pending=payload.get("recovery_pending", False), intent=GameplayIntent.from_json(payload.get("intent", {})), explore=ExploreState.from_json(payload.get("explore", {})), inference=InferenceState.from_json(payload.get("inference", {})), identity=SessionIdentity.from_json(payload["identity"]) if payload.get("identity") is not None else None, handoff=HandoffState.from_json(payload.get("handoff", {})), evidence=EvidenceJournal.from_json(payload.get("evidence", {})), bootstrap=BootstrapProgress.from_json(payload.get("bootstrap", {})), progress=PlayClock.from_json(payload.get("progress", {})), room=RoomVisit.from_json(payload.get("room", {})), combat=CombatState.from_json(payload.get("combat", {})), pending_action=PendingAction.from_json(pending) if pending is not None else None, last_prompt=payload.get("last_prompt", ""), look_unread=payload.get("look_unread", False), score_unread=payload.get("score_unread", False), areas_unread=payload.get("areas_unread", False), observation_lines=list(payload.get("observation_lines", [])), observation_source_ids=list(payload.get("observation_source_ids", [])), available_commands=available, commands_observed=payload.get("commands_observed", False))
+        return cls(wealth=WealthState.from_json(payload.get("wealth", {})), provisions=ProvisionState.from_json(payload.get("provisions", {})), training=TrainingState.from_json(payload.get("training", {})), km_save=KmSaveState.from_json(payload.get("km_save", {})), recovery_pending=payload.get("recovery_pending", False), intent=GameplayIntent.from_json(payload.get("intent", {})), explore=ExploreState.from_json(payload.get("explore", {})), inference=InferenceState.from_json(payload.get("inference", {})), identity=SessionIdentity.from_json(payload["identity"]) if payload.get("identity") is not None else None, handoff=HandoffState.from_json(payload.get("handoff", {})), evidence=EvidenceJournal.from_json(payload.get("evidence", {})), bootstrap=BootstrapProgress.from_json(payload.get("bootstrap", {})), progress=PlayClock.from_json(payload.get("progress", {})), room=RoomVisit.from_json(payload.get("room", {})), combat=CombatState.from_json(payload.get("combat", {})), pending_action=PendingAction.from_json(pending) if pending is not None else None, last_prompt=payload.get("last_prompt", ""), look_unread=payload.get("look_unread", False), score_unread=payload.get("score_unread", False), areas_unread=payload.get("areas_unread", False), observation_lines=list(payload.get("observation_lines", [])), observation_source_ids=list(payload.get("observation_source_ids", [])), available_commands=available, commands_observed=payload.get("commands_observed", False))

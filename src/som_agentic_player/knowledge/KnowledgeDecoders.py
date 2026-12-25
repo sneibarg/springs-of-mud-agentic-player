@@ -7,6 +7,53 @@ from som_agentic_player.knowledge.GearStep import GearStep
 from som_agentic_player.knowledge.MobileDestination import MobileDestination
 from som_agentic_player.knowledge.RoutePlan import RoutePlan
 from som_agentic_player.knowledge.RouteStep import RouteStep
+from som_agentic_player.knowledge.ProvisionSupply import ProvisionSupply
+from som_agentic_player.memory.ProvisionSource import ProvisionSource
+
+
+def provisions(answers):
+    if len(answers) < 10:
+        raise ValueError("Incomplete provision answer batch")
+    values = list(map(km.value, answers[-10:]))
+    indexes = [references(node) for node in values[:3]]
+    identifiers = [identifier for ids in indexes for identifier in ids or ()]
+    if len(set(identifiers)) != len(identifiers):
+        raise ValueError("Provision indexes contain duplicate or conflicting identities")
+    sources = []
+    for kind, ids, projected, size in zip(("shop", "food", "drink"), indexes, values[3:6], (5, 3, 6)):
+        projected = km.sequence(projected)
+        if projected is None:
+            if ids:
+                raise ValueError("Missing provision source rows")
+            projected = ()
+        actual = []
+        for node in projected:
+            row = km.row(node, size)
+            identifier = km.reference(row[0])
+            name = km.text(row[1], optional=True) or ""
+            actual.append(identifier)
+            # Incomplete names remain inspectable as gaps, but cannot license use.
+            if not name.strip():
+                name = identifier
+            if kind == "shop":
+                vessels = km.sequence(row[4])
+                source = ProvisionSource(identifier, kind, name, room_id=km.reference(row[2], optional=True) or "", keeper_id=km.reference(row[3], optional=True) or "", vessels=None if vessels is None else tuple(km.text(value) for value in vessels))
+            elif kind == "food":
+                source = ProvisionSource(identifier, kind, name, shop_id=km.reference(row[2], optional=True) or "")
+            else:
+                means = km.text(row[2], optional=True) or ""
+                source = ProvisionSource(identifier, kind, name, means=means, shop_id=km.reference(row[3], optional=True) or "", room_id=km.reference(row[4], optional=True) or "", vessel=km.text(row[5], optional=True) or "")
+            sources.append(source)
+        if tuple(actual) != (ids or ()):
+            raise ValueError("Provision source membership/order changed")
+    conclusions = [references(node) for node in values[6:]]
+    if any(value is None for value in conclusions):
+        return "nil", None
+    shops, foods, drinks = (set(ids or ()) for ids in indexes)
+    if not set(conclusions[0]).issubset(shops) or not set(conclusions[1]).issubset(foods) or not set(conclusions[2]).issubset(drinks) or not set(conclusions[3]).issubset(shops | foods | drinks):
+        raise ValueError("Provision conclusion is outside the indexed sources")
+    supply = ProvisionSupply(tuple(sources), *conclusions, tuple(ids is not None for ids in indexes))
+    return ("value" if supply.food or supply.drink else "incomplete" if supply.needs_evidence else "empty"), supply
 
 
 def references(node):

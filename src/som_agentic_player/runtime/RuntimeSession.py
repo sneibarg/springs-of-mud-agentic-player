@@ -64,6 +64,8 @@ class RuntimeSession:
         self._last_bootstrap_report = None
         self._checkpoint_requested = getattr(config, "checkpoint_directory", None) is not None
         self._checkpoint_error = None
+        self._deferred_provisions = None
+        self._deferred_training = None
 
     def open(self) -> None:
         config = self.config
@@ -139,6 +141,8 @@ class RuntimeSession:
             return operation()
         finally:
             if self.account.auth is not previous[0] or self.account.session is not previous[1]:
+                self.memory.session.wealth.invalidate()
+                self.memory.session.provisions.coins = None
                 self.engine = None
                 self.knowledge = None
                 self.exporter = None
@@ -151,14 +155,42 @@ class RuntimeSession:
     def invoke(self, command: str) -> str:
         verb = command.split(maxsplit=1)[0]
         argument = command.partition(" ")[2]
+        seeking_provisions = verb == "provisions" and argument in {"food", "drink"}
+        seeking_training = verb == "training" and argument == "on"
         if self.host_session is not None and verb in ("connect", "logon"):
             raise RuntimeOperationError("host_managed_login", "The host owns login; attach a new HostSession for another login.", operation=verb)
         if self.host_session is not None and verb == "output":
             raise RuntimeOperationError("host_managed_transcript", "The host UI controls the normal player transcript.", operation=verb)
-        if verb in ("play", "bootstrap") and not self.account.logged_on:
+        if (verb in ("play", "bootstrap") or seeking_provisions or seeking_training) and not self.account.logged_on:
             raise RuntimeOperationError("not_logged_on", f"Log on with an available character before {verb}.", operation=verb)
-        if verb in ("play", "bootstrap") and self.account.character is not None and (self.account.auth.account_name.lower() != self.agent.account_name.lower() or self.account.character.name.lower() != self.agent.character_name.lower()):
+        if (verb in ("play", "bootstrap") or seeking_provisions or seeking_training) and self.account.character is not None and (self.account.auth.account_name.lower() != self.agent.account_name.lower() or self.account.character.name.lower() != self.agent.character_name.lower()):
             raise RuntimeOperationError("identity_mismatch", "Active login does not match the enabled agent.", operation=verb)
+        if seeking_provisions:
+            if self.host_session is not None and self.host_session.status().owner == "manual":
+                if not self.host_session.connected:
+                    raise RuntimeOperationError("provision_request_failed", "The host game connection is disconnected", operation=verb, retryable=True)
+                self._deferred_provisions = argument
+            else:
+                try:
+                    SessionBinding(self.account, self.agent, self.player, self.memory).prepare()
+                except (KmError, LookupError) as exc:
+                    raise RuntimeOperationError("provision_request_failed", str(exc), operation=verb, retryable=True) from exc
+                self._deferred_provisions = None
+        elif verb == "provisions" and argument == "off":
+            self._deferred_provisions = None
+        if seeking_training:
+            if self.host_session is not None and self.host_session.status().owner == "manual":
+                if not self.host_session.connected:
+                    raise RuntimeOperationError("training_request_failed", "The host game connection is disconnected", operation=verb, retryable=True)
+                self._deferred_training = argument
+            else:
+                try:
+                    SessionBinding(self.account, self.agent, self.player, self.memory).prepare()
+                except (KmError, LookupError) as exc:
+                    raise RuntimeOperationError("training_request_failed", str(exc), operation=verb, retryable=True) from exc
+                self._deferred_training = None
+        elif verb == "training" and argument == "off":
+            self._deferred_training = None
         if verb == "list" and self.account.auth is None:
             raise RuntimeOperationError("not_authenticated", "Connect an account before listing characters.", operation=verb)
         if verb == "bootstrap" and self.account.logged_on:
@@ -220,6 +252,8 @@ class RuntimeSession:
             else:
                 self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, checkpoint_knowledge=knowledge, emit=self.emit)
             self._attach()
+            self._apply_deferred_provisions()
+            self._apply_deferred_training()
             self._report_bootstrap()
 
     def on_bootstrap(self, branch: str = ""):
@@ -235,8 +269,22 @@ class RuntimeSession:
             self.engine = _begin_play(self.account, self.registry, self.agent, self.config, self.memory, self.player, force=True, checkpoint_knowledge=knowledge, emit=self.emit)
             self._needs_full_bootstrap = False
         self._attach()
+        self._apply_deferred_provisions()
+        self._apply_deferred_training()
         self._report_bootstrap()
         return self.engine
+
+    def _apply_deferred_provisions(self):
+        if self._deferred_provisions is not None:
+            self.memory.session.provisions.request(self._deferred_provisions)
+            self._deferred_provisions = None
+            self.memory.checkpoint()
+
+    def _apply_deferred_training(self):
+        if self._deferred_training is not None:
+            self.memory.session.training.request(self._deferred_training)
+            self._deferred_training = None
+            self.memory.checkpoint()
 
     def _report_bootstrap(self) -> None:
         if self.memory is None:
@@ -279,6 +327,8 @@ class RuntimeSession:
         self.memory.session.clear_command_availability()
         self.memory.session.inference.active_request = None
         self.memory.session.inference.status = "superseded"
+        self.memory.session.wealth.invalidate()
+        self.memory.session.provisions.coins = None
         self.memory.checkpoint()
         return "Manual."
 
@@ -306,6 +356,12 @@ class RuntimeSession:
         if operation == "explore":
             state = self.memory.session.explore
             data["explore"] = {"enabled": state.enabled, "risk": state.risk}
+        if operation == "provisions":
+            state = self.memory.session.provisions
+            data["provisions"] = {"type": state.requested_type, "status": state.request_status, "reason": state.reason}
+        if operation == "training":
+            state = self.memory.session.training
+            data["training"] = {"status": state.request_status, "practices": state.practices, "trains": state.trains, "practitioner_room_id": state.practitioner_room_id, "trainer_room_id": state.trainer_room_id, "reason": state.reason}
         data["persistence"] = self.persistence_review()
         return data
 

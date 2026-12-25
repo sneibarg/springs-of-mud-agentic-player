@@ -2,10 +2,10 @@ import argparse
 import sys
 
 from som_agentic_player.cli.ControlClient import ControlClient, UnknownCommand
-from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_USAGE, DEFAULT_HOST, DEFAULT_PORT, WK_USAGE
+from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_USAGE, DEFAULT_HOST, DEFAULT_PORT, PROVISIONS_USAGE, TRAINING_USAGE, WK_USAGE
 
 
-USAGE = "Usage: som-agentic-control [--port PORT] <command>\n" f"Commands: idle, play, explore [on|off|cautious|steady|bold], {BOOTSTRAP_USAGE}, list, connect <name>, logon <name>, " f"memory, {WK_USAGE}, evidence review [id|offset], evidence discard <id|all>, output [on|off|file [off|path]]"
+USAGE = "Usage: som-agentic-control [--port PORT] <command>\n" f"Commands: idle, play, explore [on|off|cautious|steady|bold], {PROVISIONS_USAGE}, {TRAINING_USAGE}, {BOOTSTRAP_USAGE}, list, connect <name>, logon <name>, " f"memory, {WK_USAGE}, evidence review [id|offset], evidence discard <id|all>, output [on|off|file [off|path]]"
 
 
 def main(argv: list[str] | None = None) -> int:

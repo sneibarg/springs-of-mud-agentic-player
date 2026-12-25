@@ -1,5 +1,7 @@
 # Runtime checkpoints and KM export
 
+Checkpoints include `PlaySession.provisions` with unknown defaults for older files. Restore archives its needs, inventory, selectors, and tasks; a new live session starts unknown. Learned provision-source journals replay with matching historical streams, preserving locations without reviving carried stock or resending game commands. See [Provisions](Provisions.md).
+
 The runtime keeps three independent outcomes: journal evidence accepted by KM, a player situation exported by som-nlp-service, and a local runtime checkpoint written successfully. Saving one does not complete either of the others. The pre-KM memory/knowledge REST clients and JSON persistence have been removed; they are not compatibility inputs.
 
 ## Player export

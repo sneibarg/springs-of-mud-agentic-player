@@ -1,5 +1,9 @@
 # Working Memory
 
+`PlaySession.wealth` keeps actual gold/silver, typed gemstone quantities, and assessed surplus gear separately from shop quotes and spendable cash. Unknown/stale ownership and saleability remain explicit. See [Wealth](Wealth.md) for observations, retention policy, and recovery.
+
+`PlaySession.provisions` owns current needs, visible carried stock, confirmed carried selectors/contents, and bounded attempts. It is separate from room sightings and gear projections. See [Provisions](Provisions.md) for observation, invalidation, and use rules.
+
 WorkingMemory owns the live PlaySession and ID-addressable historical beings, rooms, exits, items, encounter considers, command descriptions, and conversations. Current presence comes from `current_beings()`, not accumulated history. Duplicate names remain distinct; explicit IDs are required when names are ambiguous.
 
 PlaySession composes RoomVisit, CombatState, PlayClock, GameplayIntent, PendingAction, EvidenceJournal, bootstrap progress, session identity, inference metadata, handoff receipts, and independent KM export status. Engine recreation shares these objects. A new authenticated login archives the previous session and requires a fresh playing prompt and command list.

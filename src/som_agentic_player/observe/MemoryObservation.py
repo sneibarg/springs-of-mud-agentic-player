@@ -16,10 +16,12 @@ class ScoreReading:
     hit: int | None
     max_hit: int | None
     position: str
+    practices: int | None = None
+    trains: int | None = None
 
 
 def parse_score(lines: list[str]) -> ScoreReading | None:
-    level = hours = hit = max_hit = exp = None
+    level = hours = hit = max_hit = exp = practices = trains = None
     position = ""
     for line in lines:
         stripped = line.strip()
@@ -34,6 +36,10 @@ def parse_score(lines: list[str]) -> ScoreReading | None:
         exp_match = match_output('score_exp', stripped)
         if exp_match is not None:
             exp = int(exp_match["exp"])
+        lessons = match_output('score_lessons', stripped)
+        if lessons is not None:
+            practices = int(lessons["practices"])
+            trains = int(lessons["trains"])
         position_match = match_output('score_position', stripped)
         if position_match is not None:
             position = position_match["position"]
@@ -41,7 +47,7 @@ def parse_score(lines: list[str]) -> ScoreReading | None:
             position = _POSITION_LINES[stripped]
     if level is None or hours is None or exp is None:
         return None
-    return ScoreReading(level, hours, exp, hit, max_hit, position)
+    return ScoreReading(level, hours, exp, hit, max_hit, position, practices, trains)
 
 
 def observe_line(memory: WorkingMemory, line: str, *, room_name: str = "", kind: str | None = None) -> SessionBeing | None:

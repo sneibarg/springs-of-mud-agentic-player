@@ -27,6 +27,8 @@ from som_agentic_player.knowledge import KnowledgeDecoders as decode
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from som_agentic_player.knowledge.PlayerSituation import PlayerSituation
 from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
+from som_agentic_player.memory.ProvisionSource import ProvisionSource
+from som_agentic_player.km.KmSyntax import provision_frame
 from som_agentic_player.km.WorldFrameNames import WorldFrameNames
 from tests.TestNpcBootstrap import npc_bootstrap
 
@@ -128,6 +130,22 @@ class TestKmRequestIntegration(unittest.TestCase):
         safe_area_view = goal_view_frame(player, "safe-room-area", safe_journal.stream_id)
         safe_queries = [now_has(safe_missing_view, [("instance-of", "Som-Safe-Room-View")]), f"(the som-safe-room-needs-evidence of {safe_missing_view})", now_has(safe_room, [("som-room-in-area", safe_area)]), now_has(safe_area_view, [("instance-of", "Som-Safe-Room-View"), ("som-safe-room-area", safe_area)]), f"(the som-safe-room-in-area of {safe_area_view})", f"(the som-safe-area of {safe_area_view})", f"(the som-safe-room-needs-evidence of {safe_area_view})"]
         scenarios.append({"label": "safe-room-queries", "expressions": safe_queries})
+        provision_journal = EvidenceJournal(stream_id="provision-world")
+        provision_adapter = KmEvidenceAdapter(player)
+        provision_room = {"room_id": "supply-room", "name": "Supply room", "exit_records": []}
+        provision_journal.append("room", origin="gameplay", payload={"complete": True, "room": provision_room, "beings": [], "visit": {"current": True}}, transferable=True)
+        provision_raw = provision_journal.append("server_response", origin="gameplay", command="list", payload={"complete": True})
+        provision_rows = [ProvisionSource("bakery", "shop", "Bakery", room_id="supply-room", vessels=()), ProvisionSource("bread", "food", "bread", shop_id="bakery"), ProvisionSource("water", "drink", "water", room_id="supply-room", means="fill", vessel="waterskin")]
+        provision_journal.append("provision_sources", origin="gameplay", source_ids=(provision_raw.observation_id,), payload={"sources": [row.to_review() for row in provision_rows]}, transferable=True)
+        provision_forms = [expression for record in provision_journal.records for expression in provision_adapter.plan(record, provision_journal).expressions]
+        provision_first = request("provisions")
+        external_shop = [now_has("*RemoteProvisionShop", [("instance-of", "Som-Provision-Shop"), ("som-shop-name", '"Remote shop"'), ("som-shop-room", room_a)]), now_has("*" + player, [("som-known-shop", seq(["*RemoteProvisionShop"]))])]
+        scenarios.append({"label": "provisions-before", "expressions": external_shop + provision_forms + typed.provisions(provision_first).expressions()})
+        provision_next_raw = provision_journal.append("server_response", origin="gameplay", command="list", payload={"complete": True})
+        provision_next = provision_journal.append("provision_sources", origin="gameplay", source_ids=(provision_next_raw.observation_id,), payload={"sources": [ProvisionSource("bakery", "shop", "Bakery", room_id="supply-room", vessels=("waterskin",)).to_review()]}, transferable=True)
+        provision_update = list(provision_adapter.plan(provision_next, provision_journal).expressions)
+        scenarios.append({"label": "provisions-after", "expressions": provision_update + typed.provisions(request("provisions")).expressions() + [f"(the som-drink-supply of {request_frame(provision_first, 'ProvisionView')})"]})
+        scenarios.append({"label": "provisions-retry", "expressions": provision_update + typed.provisions(request("provisions")).expressions()})
         with tempfile.TemporaryDirectory() as directory:
             data = Path(directory) / "requests.json"
             data.write_text(json.dumps({"player": player, "scenarios": scenarios}), encoding="utf-8")
@@ -175,6 +193,16 @@ class TestKmRequestIntegration(unittest.TestCase):
         self.assertNotEqual(by_name["gear-before"][-4]["answer"], "(complete)")
         self.assertEqual(by_name["gear-after"][-4]["answer"], "(complete)")
         answers = lambda name: [KmAnswer.from_json(answer) for answer in by_name[name]]
+        first_supply = decode.provisions(answers("provisions-before"))[1]
+        next_supply = decode.provisions(answers("provisions-after")[:-1])[1]
+        retry_supply = decode.provisions(answers("provisions-retry"))[1]
+        self.assertEqual(first_supply.food, (provision_frame(player, "food", "bread"),))
+        self.assertEqual(first_supply.drink, ())
+        self.assertIn(provision_frame(player, "drink", "water"), first_supply.needs_evidence)
+        self.assertEqual(next_supply.drink, (provision_frame(player, "drink", "water"),))
+        self.assertEqual(by_name["provisions-after"][-1]["answer"], "((:seq))")
+        self.assertIn("*RemoteProvisionShop", next_supply.open_shops)
+        self.assertEqual(next_supply, retry_supply)
         situation = PlayerSituation.from_text(player, answers("situation-snapshot")[-1].text)
         knowledge = WorldKnowledge()
         knowledge.apply_situation(situation)

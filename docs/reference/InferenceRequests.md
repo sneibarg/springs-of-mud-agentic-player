@@ -1,5 +1,7 @@
 # Fresh Inference Requests
 
+Provision queries allocate fresh `Som-Provision-View` roots. ProvisionState participates in input fingerprints. Local provisioning proposals also capture/recheck their provision context at dispatch, so changed needs, inventory, contents, or attempts cannot authorize an earlier choice. See [Provisions](Provisions.md).
+
 Every LevelQuestion now owns unique goal, progress, view, and reading frames. RouteQuestion, AggressionQuestion, and RegearQuestion use the same request mechanism for route, danger-view, gear-goal, and regear roots. Repeating `expressions()` on one question is deterministic; a new question/request receives a new UUID even when its inputs are identical. No production level question reuses the former Goal/Clock/View/Mobile frame names.
 
 ## Request and result context

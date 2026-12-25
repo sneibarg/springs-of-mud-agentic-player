@@ -39,6 +39,31 @@ def command_frame(player: str, name: str, observation_id: str | None = None) -> 
     return f"*som-known-command-{readable}--{suffix}"
 
 
+def character_frame(player: str, kind: str, subject: str | None = None) -> str:
+    """One stable class or race. Another character's frame includes that character's name."""
+    player = player_frame(player)[1:]
+    if kind not in {"class", "race"}:
+        raise ValueError("A character frame is the class or the race")
+    if subject is not None and (not isinstance(subject, str) or not subject.strip()):
+        raise ValueError("Another character's class or race requires that character's name")
+    identity = [player, kind] if subject is None else [player, kind, subject.strip().lower()]
+    scope = json.dumps(identity, ensure_ascii=True, separators=(",", ":"))
+    suffix = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:24]
+    return f"*som-character-{kind}--{suffix}"
+
+
+def character_bond(player: str, name: str) -> str:
+    """One stable bond for another character. The display name stays on som-bond-name."""
+    player = player_frame(player)[1:]
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("A character bond requires a name")
+    canonical = name.strip().lower()
+    readable = re.sub(r"[^a-z0-9]+", "-", canonical).strip("-")[:80].rstrip("-") or "character"
+    scope = json.dumps([player, canonical], ensure_ascii=True, separators=(",", ":"))
+    suffix = hashlib.sha256(scope.encode("utf-8")).hexdigest()[:24]
+    return f"*som-bond-{readable}--{suffix}"
+
+
 def area_frame(player: str, name: str) -> str:
     """One readable player-owned area, independent of catalog observation revisions."""
     player = player_frame(player)[1:]
@@ -65,6 +90,14 @@ def world_frame(player: str, kind: str, identifier: str, label: str) -> str:
 
 def reading_frame(request, name: str, index: int) -> str:
     return world_frame(request.player_name, "reading", f"{request.session_id}:{request.kind}:{request.request_id}:Mobile{index}", name)
+
+
+def provision_frame(player: str, kind: str, identifier: str) -> str:
+    if kind not in {"shop", "food", "drink"} or not isinstance(identifier, str) or not identifier:
+        raise ValueError("A provision frame requires its source kind and identity")
+    scope = json.dumps([player_frame(player), kind, identifier], separators=(",", ":"))
+    readable = re.sub(r"[^a-z0-9]+", "-", identifier.lower()).strip("-")[:64].rstrip("-") or kind
+    return f"*som-provision-{kind}-{readable}--{hashlib.sha256(scope.encode()).hexdigest()[:24]}"
 
 
 def request_frame(request, role: str) -> str:

@@ -8,6 +8,8 @@ from som_agentic_player.knowledge.InferenceCoordinator import InferenceCoordinat
 from som_agentic_player.knowledge.LevelGoal import LevelGoal
 from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading, clamp_notch
 from som_agentic_player.play.KnowledgeGameplay import KnowledgeGameplay
+from som_agentic_player.play.ProvisionGameplay import ProvisionGameplay
+from som_agentic_player.play.TrainingGameplay import TrainingGameplay
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
 from som_agentic_player.channel.PlayError import PlayError
 from som_agentic_player.evidence.RoomAssertion import room_assertions
@@ -45,6 +47,8 @@ class GameplayEngine:
         self._decision_request = None
         self._proposal = None
         self.learned = KnowledgeGameplay(memory, knowledge)
+        self.provisions = ProvisionGameplay(memory, knowledge, self.learned)
+        self.training = TrainingGameplay(memory, knowledge, self.learned)
         if player is not None:
             self.knowledge.bind_queries(memory, player, handoff, inputs=lambda: {"goal": asdict(self.goal) if self.goal is not None else None, "flee_hp": self.flee_hp})
         if room_current and not self.memory.session.room.name:
@@ -67,6 +71,17 @@ class GameplayEngine:
             return ""
         if self._proposal is not None and self._proposal.investigation_id:
             self.memory.session.intent.investigated.append(self._proposal.investigation_id)
+        if self._proposal is not None and self._proposal.provision_context:
+            state = self.memory.session.provisions
+            if self.provisions.context() != self._proposal.provision_context:
+                return ""
+            state.sent(command, self.memory.session.room)
+            state.task["active_command"] = command
+        if self._proposal is not None and self._proposal.training_context:
+            training = self.memory.session.training
+            if self.training.context() != self._proposal.training_context:
+                return ""
+            training.sent(command, self.memory.session.room)
         verb, _, argument = command.partition(" ")
         target = self.memory.resolve_current_being(argument) if verb in {"kill", "consider"} else None
         self.memory.session.pending_action = PendingAction(command, target_id=target.being_id if target is not None else "", room_id=self.memory.session.room.room_id)
@@ -130,6 +145,14 @@ class GameplayEngine:
             return "look" if not self.memory.session.look_unread and self._known("look") else ""
         if (not self.memory.session.room.current or self.memory.session.room.refresh_required) and not self.memory.session.look_unread and self._known("look"):
             return "look"
+        provision = self.provisions.choose()
+        if provision is not None:
+            self._proposal = provision
+            return provision.command
+        training = self.training.choose()
+        if training is not None:
+            self._proposal = training
+            return training.command
         if self.memory.session.explore.enabled:
             return self._explore()
         if self.player is not None and self.memory.session.intent.wanted_item_ids and self.memory.session.progress.score_count == 0:

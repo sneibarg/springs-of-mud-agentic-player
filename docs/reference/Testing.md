@@ -1,5 +1,13 @@
 # Testing
 
+Run `.venv/Scripts/python.exe -m unittest tests.TestWealth` for actual denomination/zero/unknown balances, protected parsing, typed gemstone groups, explicit surplus/retention policy, wanted/equipped gear protection, buyer quotes versus cash, mutation/freshness guards, and checkpoint isolation. See [Wealth](Wealth.md).
+
+Run `.venv/Scripts/python.exe -m unittest tests.TestTraining` for `training [on|off]`, practitioner and trainer replies, situation last-room assertions, and spending at a stored room after a level change.
+
+Run `.venv/Scripts/python.exe -m unittest tests.TestProvisionControl tests.TestHostRuntime tests.TestProvisions` for the `provisions [food|drink|off]` command. Coverage includes CLI rejection before socket creation, normalized grammar, worker-thread dispatch, idle-mode preservation, first-bootstrap activation, explicit inventory/source selection without invented hunger/thirst or consumption, status/cancel/retry, and checkpoint defaults.
+
+Run `.venv/Scripts/python.exe -m unittest tests.TestProvisions` for provision need capture, inventory/type/content parsing, use/refusal/score feedback, source learning/publication, safe purchase/fill selection, bounded attempts, freshness, isolation, and checkpoint/replay behavior. The opt-in `tests.test_km_request_integration` also verifies generated provision assertions, the vessel-seller prerequisite, unrelated retained shops, idempotent retries, and cached-old versus fresh-new views against the real isolated KM engine without companion writes. See [Provisions](Provisions.md).
+
 `tests.TestSafeRoomBootstrap` verifies consider-before-heal publication in both defer modes, safety without heal, immutable earlier room snapshots, checkpoint/legacy defaults, repeated looks, non-room verdicts, unbound/partial/stale/interleaved replies, explicit nullable boolean mapping, and rejection of malformed/model safety. The actual-KM integration suite exports the generated room flag and evaluates safe-room needs-evidence and area queries with an explicit test area link.
 
 Safe-room cases in `tests.TestNpcBootstrap` cover service-menu discovery in both defer modes, selective mobs refresh, unchanged refusal reasons, readable NPC frames, combat-index removal, summary correction, repeated look/checkpoint retention, absent/partial menus, duplicate/hidden/player/unknown speakers, room changes, interleaved events, and accepted handoff. The actual-KM suite also exports a safe-room healer with its confirmed service type and empty combat index.

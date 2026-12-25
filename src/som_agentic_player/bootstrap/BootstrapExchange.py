@@ -6,6 +6,7 @@ from som_agentic_player.channel.PlayError import PlayError
 from som_agentic_player.observe.GameEventObservation import GameEventObservation
 from som_agentic_player.observe.HelpReader import parse_command_names
 from som_agentic_player.observe.WorldReader import parse_who
+from som_agentic_player.observe.ProvisionReading import observe_needs
 
 
 logger = logging.getLogger(__name__)
@@ -49,8 +50,9 @@ class BootstrapExchange:
         ignored = [line for line in frame.lines if line.strip() in {"You are hungry.", "You are thirsty."}]
         if ignored:
             session = self.observations.memory.session
-            session.evidence.append("server_response", origin=self.origin + "_async", lines=ignored, payload={"complete": frame.complete, "prompt": frame.prompt, "ignored_bootstrap_needs": True})
-            logger.info("Ignored %d hunger/thirst notices during bootstrap exchange; no review or KM work added.", len(ignored))
+            raw = session.evidence.append("server_response", origin=self.origin + "_async", lines=ignored, payload={"complete": frame.complete, "prompt": frame.prompt, "ignored_bootstrap_needs": True})
+            observe_needs(session.provisions, ignored, raw.observation_id)
+            logger.info("Latched %d local hunger/thirst notices during bootstrap exchange; no review or KM work added.", len(ignored))
             frame = PromptFrame(tuple(line for line in frame.lines if line.strip() not in {"You are hungry.", "You are thirsty."}), frame.complete, frame.prompt)
             if not any(line.strip() for line in frame.lines):
                 if frame.complete:

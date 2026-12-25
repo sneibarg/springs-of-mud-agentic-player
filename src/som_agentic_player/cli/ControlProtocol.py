@@ -13,6 +13,8 @@ UNKNOWN_COMMAND = "Unknown command."
 BOOTSTRAP_BRANCHES = ("commands", "categories", "help", "areas", "who", "look", "items", "exits", "mobs")
 BOOTSTRAP_USAGE = "bootstrap [" + "|".join(BOOTSTRAP_BRANCHES) + "]"
 WK_USAGE = "wk [help|root|frames [offset]|frame <frame> [offset]|values <frame> <assertion> [offset]|value <frame> <assertion> <path> [offset]|follow <frame> <assertion> <path>]"
+PROVISIONS_USAGE = "provisions [food|drink|off]"
+TRAINING_USAGE = "training [on|off]"
 
 
 def require_loopback(host: str) -> str:
@@ -42,6 +44,14 @@ def accepted_command(line: str) -> Optional[str]:
         if len(args) == 1 and args[0].lower() in {"on", "off", "cautious", "steady", "bold"}:
             return "explore " + args[0].lower()
         return None
+    if verb == "provisions":
+        if not args:
+            return verb
+        return verb + " " + args[0].lower() if len(args) == 1 and args[0].lower() in {"food", "drink", "off"} else None
+    if verb == "training":
+        if not args:
+            return verb
+        return verb + " " + args[0].lower() if len(args) == 1 and args[0].lower() in {"on", "off"} else None
     if verb == "connect":
         return "connect " + " ".join(args) if args else None
     if verb == "logon":

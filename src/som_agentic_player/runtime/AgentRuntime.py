@@ -105,6 +105,12 @@ class AgentRuntime:
     def bootstrap(self, branch: str = "") -> RuntimeOperationFuture:
         return self.submit("bootstrap" + (" " + branch if branch else ""))
 
+    def provisions(self, kind: str = "") -> RuntimeOperationFuture:
+        return self.submit("provisions" + (" " + kind if kind else ""))
+
+    def training(self, verb: str = "") -> RuntimeOperationFuture:
+        return self.submit("training" + (" " + verb if verb else ""))
+
     def manual(self) -> RuntimeOperationFuture:
         return self._submit("_manual")
 

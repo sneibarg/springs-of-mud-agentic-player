@@ -16,6 +16,10 @@ The result has `exit_code` (zero for clean termination), an optional error class
 
 ## Operations
 
+`provisions(kind="")` submits `provisions [food|drink|off]` through the same worker queue as the CLI. Its future reports the request update, with type/status/reason under `result.data["provisions"]`; acquisition completes later during play. Bare calls report status. The operation preserves idle/play and manual host ownership, and a queued manual-host request is applied when play/bootstrap next takes control. See [Operator Control](OperatorControl.md).
+
+`training(verb="")` submits `training [on|off]` the same way. Its future reports status, practice and train counts, stored room ids, and reason under `result.data["training"]`. Spending happens later during play. A manual host keeps the request until play or bootstrap takes control.
+
 | Method | Completion |
 | --- | --- |
 | `connect(connection_name=None)` | Authenticate the service-defined agent through the injected source or matching saved profile; an explicit name selects a saved profile. |

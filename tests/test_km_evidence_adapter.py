@@ -11,9 +11,10 @@ from som_agentic_player.memory.PendingAction import PendingAction
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.evidence.EvidenceMapping import EvidenceMapping
 from som_agentic_player.evidence.KmEvidenceAdapter import KmEvidenceAdapter
-from som_agentic_player.km.KmSyntax import area_frame, command_frame, frame, km_string, player_frame, seq, token, unwrap, world_frame
+from som_agentic_player.km.KmSyntax import area_frame, character_bond, character_frame, command_frame, frame, km_string, player_frame, seq, token, unwrap, world_frame
+from som_agentic_player.knowledge.PlayerSituation import PlayerSituation
 from som_agentic_player.observe.ObservationPipeline import ObservationPipeline
-from som_agentic_player.knowledge.WorldKnowledge import WorldKnowledge
+from som_agentic_player.knowledge.WorldKnowledge import PlayerRecord, WorldKnowledge
 
 
 def _record(journal, kind, payload, **kwargs):
@@ -174,6 +175,105 @@ class TestKmEvidenceAdapter(unittest.TestCase):
         self.assertNotIn("som-outlook", self.text(stale))
         self.assertIn("(som-fresh (f))", self.text(stale))
         self.assertNotEqual(frame(self.adapter.player_name, "reading", fresh.observation_id + ":M"), frame(self.adapter.player_name, "reading", stale.observation_id + ":M"))
+
+    def test_who_class_and_race_prepare_a_train_view(self):
+        cases = (("human", "Mag", "mage", "intelligence", "(:seq)"), ("elf", "War", "warrior", "strength", "(:seq intelligence dexterity)"), ("dwarf", "Cle", "cleric", "wisdom", "(:seq strength wisdom constitution)"), ("giant", "Thi", "thief", "dexterity", "(:seq strength constitution)"), ("Elf", "mage", "mage", "intelligence", "(:seq intelligence dexterity)"))
+        for race, who_class, kind, primary, race_primary in cases:
+            with self.subTest(race=race, who_class=who_class):
+                record = _record(self.journal, "character", {"name": "Example", "race": race, "character_class": who_class, "self_character": True})
+                output = self.text(record)
+                class_subject = character_frame(self.adapter.player_name, "class")
+                race_subject = character_frame(self.adapter.player_name, "race")
+                self.assertEqual(self.plan(record).status, "mapped")
+                self.assertIn(f"({class_subject} now-has (instance-of (Som-Class)) (som-class-name ({kind})))", output)
+                self.assertIn(f"(som-race-name ({race.lower()})) (som-class-primary ({primary})) (som-race-primary ({race_primary}))", output)
+                self.assertIn(f"(som-character-class ({class_subject})) (som-character-race ({race_subject}))", output)
+                self.assertNotEqual(class_subject, character_frame("Player-other", "class"))
+
+    def test_another_character_keeps_a_separate_class_and_race(self):
+        record = _record(self.journal, "character", {"name": "Marcus", "race": "elf", "character_class": "War", "self_character": False, "level": 10, "title": "the wanderer", "flags": ""})
+        output = self.text(record)
+        bond = character_bond(self.adapter.player_name, "Marcus")
+        class_subject = character_frame(self.adapter.player_name, "class", "Marcus")
+        race_subject = character_frame(self.adapter.player_name, "race", "Marcus")
+        self.assertEqual(self.plan(record).status, "mapped")
+        self.assertIn(f"({bond} now-has (instance-of (Som-Social-Connection)) (som-bond-name ({km_string('Marcus')})) (som-character-class ({class_subject})) (som-character-race ({race_subject})))", output)
+        self.assertIn("(som-class-name (warrior))", output)
+        self.assertIn("(som-class-primary (strength))", output)
+        self.assertNotIn(player_frame(self.adapter.player_name), output)
+        self.assertNotEqual(class_subject, character_frame(self.adapter.player_name, "class"))
+        immortal = _record(self.journal, "character", {"name": "Fizban", "race": "human", "character_class": "IMP", "self_character": False})
+        immortal_text = self.text(immortal)
+        self.assertEqual(self.plan(immortal).status, "mapped")
+        self.assertIn(f"(instance-of (Som-Social-Connection)) (som-bond-name ({km_string('Fizban')}))", immortal_text)
+        self.assertNotIn("som-class-name", immortal_text)
+        self.assertNotIn("som-race-primary", immortal_text)
+
+    def test_an_immortal_rank_or_missing_self_does_not_invent_a_primary(self):
+        missing = _record(self.journal, "character", {"self_character": True})
+        immortal = _record(self.journal, "character", {"name": "Example", "race": "human", "character_class": "IMP", "self_character": True})
+        other = _record(self.journal, "character", {"name": "Example", "race": "bat", "character_class": "Mag", "self_character": True})
+        self.assertEqual(self.plan(missing).status, "unsupported")
+        self.assertIn("did not include the logged-in character", self.plan(missing).unmapped[0])
+        self.assertIn("IMP", self.plan(immortal).unmapped[0])
+        self.assertIn("bat", self.plan(other).unmapped[0])
+        self.assertEqual(self.plan(missing).expressions, ())
+
+    def test_who_asserts_a_new_character_and_leaves_a_known_character_unchanged(self):
+        memory = WorkingMemory()
+        memory.session.bootstrap.begin("Player-account-Example")
+        observations = ObservationPipeline(memory, WorldKnowledge(), self_character="Example")
+        observations.receive(["[1    human    Mag] Example the agent", "[10    elf    War] Marcus the wanderer", "Players found: 2"], "who", origin="bootstrap")
+        journal = memory.session.evidence
+        roster = next(record for record in journal.records if record.kind == "players")
+        introduced = [record for record in journal.records if record.kind == "character"]
+        example = next(record for record in introduced if record.payload["name"] == "Example")
+        marcus = next(record for record in introduced if record.payload["name"] == "Marcus")
+        self.assertFalse(roster.transferable)
+        self.assertNotIn(roster.observation_id, memory.session.bootstrap.required_ids)
+        self.assertEqual(example.payload["race"], "human")
+        self.assertEqual(example.payload["character_class"], "Mag")
+        self.assertEqual(example.payload["level"], 1)
+        self.assertTrue(example.payload["self_character"])
+        self.assertIn(example.observation_id, memory.session.bootstrap.required_ids)
+        self.assertIn(marcus.observation_id, memory.session.bootstrap.required_ids)
+        self.assertEqual(KmEvidenceAdapter(self.adapter.player_name).plan(example, journal).status, "mapped")
+        self.assertNotIn(player_frame(self.adapter.player_name), "\n".join(KmEvidenceAdapter(self.adapter.player_name).plan(marcus, journal).expressions))
+        observations.receive(["[2 human Mag] Example the agent", "[11 elf War] Marcus the wanderer", "Players found: 2"], "who", origin="bootstrap")
+        self.assertEqual([record for record in journal.records if record.kind == "character"], introduced)
+        gameplay = ObservationPipeline(WorkingMemory(), WorldKnowledge(), self_character="Example")
+        gameplay.receive(["[10 elf War] Marcus the wanderer", "Players found: 1"], "who", origin="gameplay")
+        gameplay_characters = [record for record in gameplay.memory.session.evidence.records if record.kind == "character"]
+        self.assertEqual([record.payload["name"] for record in gameplay_characters], ["Marcus"])
+        self.assertNotIn(gameplay_characters[0].observation_id, gameplay.memory.session.bootstrap.required_ids)
+        absent = WorkingMemory()
+        absent.session.bootstrap.begin()
+        ObservationPipeline(absent, WorldKnowledge(), self_character="Example").receive(["[60 Human IMP] Example the wizard", "[1 human Mag] Marcus the wanderer", "Players found: 2"], "who", origin="bootstrap")
+        absent_characters = [record for record in absent.session.evidence.records if record.kind == "character"]
+        self.assertEqual([record.payload["name"] for record in absent_characters], ["Marcus"])
+        self.assertIn(absent_characters[0].observation_id, absent.session.bootstrap.required_ids)
+        self.assertFalse(any(record.payload.get("name") == "Example" and record.kind == "character" for record in absent.session.evidence.records))
+        stored = WorldKnowledge()
+        stored.remember_player(PlayerRecord(name="Example", level=1, race="human", character_class="Mag", self_character=True))
+        stored_memory = WorkingMemory()
+        stored_memory.session.bootstrap.begin()
+        ObservationPipeline(stored_memory, stored, self_character="Example").receive(["[9 human Mag] Example the agent", "Players found: 1"], "who", origin="bootstrap")
+        self.assertFalse(any(record.kind == "character" for record in stored_memory.session.evidence.records))
+        linked = WorldKnowledge()
+        linked.apply_situation(PlayerSituation.from_text("Player-account-Example", "(in-situation *Player-account-Example (*Player-account-Example has (som-character-class (*Kind)) (som-character-race (*Elf))))"))
+        linked_memory = WorkingMemory()
+        linked_memory.session.bootstrap.begin()
+        ObservationPipeline(linked_memory, linked, self_character="Example").receive(["[4 elf War] Example the agent", "[3 human Cle] Friend the visitor", "Players found: 2"], "who", origin="bootstrap")
+        linked_characters = [record for record in linked_memory.session.evidence.records if record.kind == "character"]
+        self.assertEqual([record.payload["name"] for record in linked_characters], ["Friend"])
+        self.assertIn("(som-class-primary (wisdom))", "\n".join(KmEvidenceAdapter(self.adapter.player_name).plan(linked_characters[0], linked_memory.session.evidence).expressions))
+        backfill = WorldKnowledge()
+        backfill.apply_situation(PlayerSituation.from_text("Player-account-Example", "(in-situation *Player-account-Example (*Player-account-Example has (som-bootstrap (t))))"))
+        backfill.remember_player(PlayerRecord(name="Example", level=1, race="human", character_class="Mag", self_character=True))
+        backfill_memory = WorkingMemory()
+        backfill_memory.session.bootstrap.begin()
+        ObservationPipeline(backfill_memory, backfill, self_character="Example").receive(["[1 human Mag] Example the agent", "Players found: 1"], "who", origin="bootstrap")
+        self.assertEqual([record.payload["name"] for record in backfill_memory.session.evidence.records if record.kind == "character"], ["Example"])
 
     def test_players_are_explicitly_classified_and_unknown_kinds_not_licensed(self):
         record = _room_record(self.journal, beings=[{"being_id": "P", "name": "Other", "kind": "player", "room_id": "R1", "aggressive": True}, {"being_id": "U", "name": "unknown", "kind": "unknown"}])

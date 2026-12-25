@@ -49,6 +49,12 @@ class KnowledgeGameplay:
         names = WorldFrameNames.from_memory(player, self.memory)
         return next((room.room_id for room in self.memory.rooms() if reference in {names.room(room.room_id), frame(player, "room", room.room_id)}), "")
 
+    def room_id(self, reference, result):
+        return self._room_id(reference, result)
+
+    def route_to(self, destination, conclusions=()):
+        return self._route(destination, conclusions)
+
     def _route(self, destination, conclusions=(), investigation_id=""):
         session = self.memory.session
         route = self.knowledge.route(session.room.room_id, destination)

@@ -4,6 +4,7 @@ from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.observe.MemoryObservation import observe_line
 from som_agentic_player.observe.OutputFrame import OutputFrame
 from som_agentic_player.observe.HealerReader import healer_menu_line, healer_menu_speaker
+from som_agentic_player.observe.TrainingReader import training_reply_line
 
 
 # Priority resolves semantic ambiguity; OutputFrame retains every overlapping match.
@@ -38,6 +39,12 @@ class GameEventObservation:
             elif command.startswith("consider ") and any(name.startswith("consider_") for name in frame.matches[index]):
                 event["kind"] = "command_output"
             elif healer_menu and healer_menu_line(line):
+                event["kind"] = "command_output"
+            elif (command == "train" or command.startswith("train ") or command == "practice" or command.startswith("practice ")) and training_reply_line(line):
+                event["kind"] = "command_output"
+            elif command.startswith("value ") and "wealth_quote" in frame.matches[index]:
+                event["kind"] = "command_output"
+            elif command.startswith(("cast 'identify' ", "cast identify ")) and any(name in frame.matches[index] for name in ("provision_identify", "provision_liquid")):
                 event["kind"] = "command_output"
             elif not snapshot and (speech := frame.matches[index].get("named_speech")) is not None and any(player.name.casefold() == speech["actor"].casefold() for player in self.knowledge.players.values()):
                 event.update(kind="utterance", channel="immtalk", **speech)

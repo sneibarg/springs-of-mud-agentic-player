@@ -4,7 +4,7 @@ import threading
 
 from typing import Callable, Optional
 
-from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_USAGE, UNKNOWN_COMMAND, WK_USAGE, accepted_command
+from som_agentic_player.cli.ControlProtocol import BOOTSTRAP_USAGE, PROVISIONS_USAGE, TRAINING_USAGE, UNKNOWN_COMMAND, WK_USAGE, accepted_command
 from som_agentic_player.control.WorldKnowledgeControl import WorldKnowledgeControl
 from som_agentic_player.control.GameplayOutput import GameplayOutput
 from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 class PlayerControl:
     """Operator commands for one agent process.
 
-    `handle` accepts `idle`, `play`, `explore`, `bootstrap`, `memory`, `wk`, `output`,
+    `handle` accepts `idle`, `play`, `explore`, `provisions`, `training`, `bootstrap`, `memory`, `wk`, `output`,
     `connect`, `list`, and `logon`. `explore` starts off. `explore on` enables
     cautious exploration, `explore steady` uses one room scan, `explore bold`
     walks without scanning, and none of them changes idle or play. The production caller
@@ -31,7 +31,7 @@ class PlayerControl:
     asks that same thread to bootstrap again, and that iteration does not
     step. `connect` logs in a saved account.
     `logon` accepts only a character from that account. `memory`, `wk`, `output`,
-    and `bootstrap` do not change the mode.
+    `provisions`, `training`, and `bootstrap` do not change the mode.
     """
 
     IDLE = "idle"
@@ -43,7 +43,7 @@ class PlayerControl:
     CONNECT = "connect"
     LIST = "list"
     LOGON = "logon"
-    GREETING = f"Idle. Commands: idle, play, explore, {BOOTSTRAP_USAGE}, memory, {WK_USAGE}, evidence review [id|offset], evidence discard <id|all>, output, connect, list, logon."
+    GREETING = f"Idle. Commands: idle, play, explore, {PROVISIONS_USAGE}, {TRAINING_USAGE}, {BOOTSTRAP_USAGE}, memory, {WK_USAGE}, evidence review [id|offset], evidence discard <id|all>, output, connect, list, logon."
     EXPLORE_OFF = "Explore off."
     EXPLORE_ON = "Explore on. Risk cautious."
     IDLE_REPLY = "Idle."
@@ -164,6 +164,10 @@ class PlayerControl:
         argument = parts[1] if len(parts) > 1 else ""
         if command == self.EXPLORE:
             return self._set_explore(argument)
+        if command == "provisions":
+            return self._provisions(argument)
+        if command == "training":
+            return self._training(argument)
         if command == self.BOOTSTRAP:
             return self._request_bootstrap(argument)
         if command == self.MEMORY:
@@ -219,6 +223,35 @@ class PlayerControl:
         if not state.enabled:
             return self.EXPLORE_OFF
         return f"Explore on. Risk {state.risk}."
+
+    def _provisions(self, argument: str) -> str:
+        state = self.memory.session.provisions
+        if argument:
+            if argument != "off" and self.account is not None and not self.account.logged_on:
+                return "Log on with an available character before provisions."
+            state.request(argument)
+            self.memory.checkpoint()
+        if state.request_status == "idle":
+            return "Provision search off."
+        result = f"Provisions {state.requested_type}: {state.request_status}."
+        return result + (" " + state.reason if state.reason else "")
+
+    def _training(self, argument: str) -> str:
+        state = self.memory.session.training
+        if argument:
+            if argument != "off" and self.account is not None and not self.account.logged_on:
+                return "Log on with an available character before training."
+            state.request(argument)
+            self.memory.checkpoint()
+        if state.request_status == "idle":
+            return "Training off."
+        result = f"Training {state.request_status}."
+        if state.practices is not None and state.trains is not None:
+            result += f" {state.practices} practices, {state.trains} trains."
+        found = [name for name, room_id in (("practitioner", state.practitioner_room_id), ("trainer", state.trainer_room_id)) if room_id]
+        if found:
+            result += " Found " + " and ".join(found) + "."
+        return result + (" " + state.reason if state.reason else "")
 
     def _request_bootstrap(self, branch: str = "") -> str:
         if self.account is not None and not self.account.logged_on:

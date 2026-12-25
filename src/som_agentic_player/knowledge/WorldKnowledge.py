@@ -177,6 +177,9 @@ class WorldKnowledge:
     def read_commands(self, *, refresh=False) -> KnowledgeResult:
         return self._query("commands", "commands", refresh=refresh)
 
+    def provision_supply(self, *, refresh=False) -> KnowledgeResult:
+        return self._query("provisions", "provisions", refresh=refresh)
+
     def choose_area(self, level: int, *, refresh=False) -> KnowledgeResult:
         return self._query("area", "area", level, refresh=refresh)
 

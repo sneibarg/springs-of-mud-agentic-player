@@ -68,6 +68,9 @@ class KnowledgeQueries:
     def commands(self, *, refresh=False):
         return self._run("commands", {}, question.commands, decode.commands, refresh=refresh)
 
+    def provisions(self, *, refresh=False):
+        return self._run("provisions", {}, question.provisions, decode.provisions, refresh=refresh)
+
     def area(self, level: int, *, refresh=False):
         return self._run("area", {"level": level}, lambda request: question.area(request, level), decode.area, refresh=refresh)
 

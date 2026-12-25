@@ -43,6 +43,10 @@ class TestBootstrapAcceptanceScope(unittest.TestCase):
                 self.assertTrue(set(session.bootstrap.required_ids) <= journal.accepted_ids)
                 self.assertNotIn(roster.observation_id, journal.accepted_ids)
                 self.assertFalse(journal.pending())
+                introduced = [record for record in journal.records if record.kind == "character"]
+                self.assertEqual(sorted(record.payload["name"] for record in introduced), ["Example", "Friend"])
+                self.assertTrue(all(record.transferable and record.observation_id in session.bootstrap.required_ids and record.observation_id in journal.accepted_ids for record in introduced))
+                self.assertTrue(any(expression.startswith("(*Player-account-Example now-has (som-character-class (") and "(som-character-race (" in expression for expression, timeout in player.calls))
                 self.assertEqual(sum("(som-bootstrap (t))" in expression for expression, timeout in player.calls), 1)
                 handoff.tick(reason="bootstrap")
                 self.assertEqual(sum("(som-bootstrap (t))" in expression for expression, timeout in player.calls), 1)

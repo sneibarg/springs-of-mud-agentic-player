@@ -14,6 +14,8 @@ from tests.TestSituationKnowledge import SITUATION_TEXT
 from tests.test_evidence_handoff import _Player
 from som_agentic_player.control.EvidenceReviewControl import EvidenceReviewControl
 from som_agentic_player.control.WorldKnowledgeControl import WorldKnowledgeControl
+from som_agentic_player.memory.ProvisionState import ProvisionState
+from som_agentic_player.net.local.RuntimeControl import RuntimeControl
 
 
 MODULE = "som_agentic_player.runtime.RuntimeSession."
@@ -103,6 +105,44 @@ class TestHostRuntime(unittest.TestCase):
         self.assertEqual(self.sent, sent)
         self.assertEqual(self.player.calls, calls)
         self.player.query.side_effect = None
+
+    def test_provision_requests_run_on_worker_and_preserve_idle_mode(self):
+        runtime = self._bootstrapped()
+        before = list(self.sent)
+        threads = []
+        original = ProvisionState.request
+
+        def request(state, kind):
+            threads.append(threading.current_thread())
+            return original(state, kind)
+
+        with patch.object(ProvisionState, "request", autospec=True, side_effect=request):
+            result = runtime.provisions("food").result(timeout=2)
+            self.assertEqual(result.operation, "provisions")
+            self.assertEqual(dict(result.data["provisions"]), {"type": "food", "status": "seeking", "reason": ""})
+            self.assertEqual(runtime.provisions().result(timeout=2).message, "Provisions food: seeking.")
+            self.assertEqual(RuntimeControl(runtime).handle("provisions drink"), "Provisions drink: seeking.")
+            self.assertEqual(runtime.provisions("off").result(timeout=2).message, "Provision search off.")
+        self.assertEqual(len(threads), 3)
+        self.assertTrue(all(thread is threads[0] for thread in threads))
+        self.assertIsNot(threads[0], threading.current_thread())
+        self.assertEqual(runtime.status().mode, "idle")
+        self.assertEqual(self.sent, before)
+        review = runtime.memory_review().result(timeout=2)["session"]["provisions"]
+        self.assertEqual(review["request_status"], "idle")
+        self.assertIsNone(review["hungry"])
+        self.assertIsNone(review["thirsty"])
+
+    def test_provision_request_before_first_bootstrap_survives_activation(self):
+        runtime = self._runtime()
+        runtime.start().result(timeout=2)
+        runtime.provisions("food").result(timeout=2)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.host.status().owner, "manual")
+        runtime.bootstrap().result(timeout=3)
+        review = runtime.memory_review().result(timeout=2)["session"]["provisions"]
+        self.assertEqual((review["requested_type"], review["request_status"]), ("food", "seeking"))
+        self.assertEqual(runtime.status().mode, "idle")
 
     def test_selective_bootstrap_runs_through_worker_and_preserves_full_progress(self):
         runtime = self._bootstrapped()

@@ -1,5 +1,9 @@
 # Architecture Map
 
+`memory/WealthState` and `WealthItem` track actual coin denominations, typed owned gemstones, and explicitly assessed surplus gear. `observe/WealthReading` folds server money/inventory/identify/value replies; the ledger is session-owned and checkpointed. See [Wealth](Wealth.md).
+
+Provision state/source dataclasses belong to `memory`; text readers to `observe`; source encoding to `evidence`; typed supplies/queries to `knowledge`; one-action choices to `play`. They reuse existing sockets, KM clients, journals, routes, and checkpoints. See [Provisions](Provisions.md).
+
 The installable distribution is `som-agentic-player`, with all runtime modules under `src/som_agentic_player` and the Python namespace `som_agentic_player`. The public exports are `Agent`, `AgentConfig`, `AgentRegistry`, `AgentRuntime`, `AuthenticatedContext`, `HostSession`, `HostSessionStatus`, `HostSessionError`, `HostSessionBusy`, `RuntimeStatus`, `RuntimeEvent`, `RuntimeResult`, `RuntimeOperationFuture`, `RuntimeOperationResult`, and `RuntimeOperationError`. `src/main.py` and `src/cli` are source-checkout compatibility launchers and are excluded from the wheel. Installed launchers are `som-agentic-player` and `som-agentic-control`; `python -m som_agentic_player` and `python -m som_agentic_player.cli` also work. Configuration and credentials remain external.
 
 This runtime logs an autonomous player into Springs of MUD. Agent identity/persona comes from som-server-modulith, prompts come from its prompt service, and gameplay knowledge belongs to the account/character's KM situation through som-nlp-service.
