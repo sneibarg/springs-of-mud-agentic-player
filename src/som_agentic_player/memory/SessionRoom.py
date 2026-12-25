@@ -16,6 +16,7 @@ class SessionRoom:
     provisional: bool = True
     exit_records: list[RoomExit] = field(default_factory=list)
     safe_room: bool | None = None
+    repop_room: bool = False
 
     @property
     def exits(self) -> list[str]:
@@ -35,7 +36,11 @@ class SessionRoom:
             self.items = list(items)
 
     def to_review(self) -> dict:
-        return {"name": self.name, "description": self.description, "exits": self.exits, "items": [asdict(item) for item in self.items], "room_id": self.room_id, "provisional": self.provisional, "exit_records": [asdict(entry) for entry in self.exit_records], "safe_room": self.safe_room}
+        return {"name": self.name, "description": self.description, "exits": self.exits, "items": [asdict(item) for item in self.items], "room_id": self.room_id, "provisional": self.provisional, "exit_records": [asdict(entry) for entry in self.exit_records], "safe_room": self.safe_room, "repop_room": self.repop_room}
+
+    def note_kill(self) -> None:
+        """The engine has seen a mobile or NPC die in this room."""
+        self.repop_room = True
 
     def observe_safety(self, safe: bool) -> None:
         if not isinstance(safe, bool):

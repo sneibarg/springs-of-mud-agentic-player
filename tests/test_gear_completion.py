@@ -11,7 +11,7 @@ from som_agentic_player.km.KmSyntax import frame
 
 
 _COMPLETE = ["(complete)", "((:seq))", "((:seq))", "nil", "(0)", "(*Confirmed)"]
-_LEVEL_SAVE = ["(steady)", "(0)", "(10)", '((:seq (:args survey "information / communication" save "")))']
+_LEVEL_SAVE = ["nil", "(steady)", "(0)", "(10)", '((:seq (:args survey "information / communication" save "")))']
 
 
 def _completed_engine():

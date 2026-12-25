@@ -5,6 +5,8 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+from som_agentic_player.memory.SessionBeing import SessionBeing
+from som_agentic_player.memory.SessionRoom import SessionRoom
 from som_agentic_player.memory.WorkingMemory import WorkingMemory
 from som_agentic_player.net.rest.KmAnswer import KmAnswer
 from som_agentic_player.channel.CommandChannel import CommandChannel, PromptTimeout
@@ -43,16 +45,21 @@ class _QueueClient:
 
 
 class _Km:
-    def __init__(self, attempts="nil"):
+    def __init__(self, attempts="nil", *, notch="steady", rule="10", pace=""):
         self.attempts = attempts
+        self.notch = notch
+        self.rule = rule
+        self.pace = pace
         self.questions = []
 
     def baseline(self, expressions):
         self.questions.append(list(expressions))
         answers = [KmAnswer(ok=True, answer="(*Frame)")] * len(expressions)
-        answers[-4] = KmAnswer(ok=True, answer="(steady)")
+        if self.pace:
+            answers[-5] = KmAnswer(ok=True, answer=f"({self.pace})")
+        answers[-4] = KmAnswer(ok=True, answer=f"({self.notch})")
         answers[-3] = KmAnswer(ok=True, answer="(0)")
-        answers[-2] = KmAnswer(ok=True, answer="(10)")
+        answers[-2] = KmAnswer(ok=True, answer=f"({self.rule})")
         answers[-1] = KmAnswer(ok=True, answer=self.attempts)
         return answers
 
@@ -84,6 +91,12 @@ class _Situation:
 def _channel(client: _QueueClient) -> CommandChannel:
     clock = _Clock()
     return CommandChannel(client, timeout_s=0.2, poll_interval_s=0.1, clock=clock, sleep=clock.sleep)
+
+
+def _witness_kill(engine, name="a goblin"):
+    visit = engine.memory.session.room
+    engine.memory.observe_room(visit.name, exits=list(visit.exits), beings=[SessionBeing(name, "mobile")], room_id=visit.room_id)
+    engine.observations.feed([f"{name} is DEAD!!"], f"kill {name}", origin="gameplay", prompt="<30hp 100m 100mv>")
 
 
 def _engine(client, km, *, goal=True, room_current=False, clock=None, commands=None, player=None):
@@ -223,6 +236,194 @@ class TestGameplayEngine(unittest.TestCase):
         self.assertNotIn("(som-outlook", text)
         self.assertEqual(client.sent, ["look", "score", "north"])
 
+    def test_level_readings_rank_a_safe_target_ahead_of_an_earlier_risky_name(self):
+        engine = _engine(_QueueClient(), _Km(), room_current=True, clock=PlayClock(score_count=1, level=1))
+        wolf = SessionBeing("Wolf", "mobile")
+        ant = SessionBeing("ant", "mobile")
+        orc = SessionBeing("orc", "mobile")
+        titan = SessionBeing("titan", "mobile")
+        bandit = SessionBeing("bandit", "mobile")
+        goblin = SessionBeing("goblin", "mobile")
+        player = SessionBeing("Marcus", "player")
+        healer = SessionBeing("healer", "npc", attackable=False)
+        engine.memory.observe_room("The Temple of Mota", exits=["north"], beings=[ant, player, healer, wolf, orc, titan, bandit, goblin])
+        lines = [(wolf, ["You can kill Wolf naked and weaponless."], True), (orc, ["The perfect match!"], True), (ant, ["ant says 'Do you feel lucky, punk?'."], True), (titan, ["Death will thank you for your gift."], True), (goblin, ["You can kill goblin naked and weaponless."], False)]
+        for being, text, fresh in lines:
+            engine.memory.remember_consider(being.name, text, kind=being.kind, being_id=being.being_id, create_subject=False)
+            if fresh:
+                engine.memory.session.room.note_consider(being.being_id)
+        self.assertEqual([(reading.name, reading.outlook, reading.fresh) for reading in engine._readings()], [("Wolf", "safe", True), ("orc", "even", True), ("ant", "risky", True), ("titan", "fatal", True), ("bandit", "", False), ("goblin", "", False)])
+
+    def test_an_empty_room_recalls_when_the_level_view_yields(self):
+        client = _QueueClient()
+        client.on_send["recall"] = ["The Temple of Mota", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil", rule="14", pace="open"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=["look", "score", "recall", "where", "north"])
+        engine.memory.observe_room("The Temple of Mota", exits=[])
+
+        self.assertEqual(engine.step(), "recall")
+        self.assertEqual(client.sent, ["recall"])
+
+    def test_a_rejected_exit_recalls_when_the_level_view_names_no_attempt(self):
+        client = _QueueClient()
+        client.on_send["recall"] = ["The Temple of Mota", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil", rule="12"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=["look", "score", "north", "recall", "where"])
+
+        self.assertEqual(engine.memory.session.room.untried(), ["north"])
+        self.assertEqual(engine.step(), "recall")
+        self.assertEqual(client.sent, ["recall"])
+
+    def test_an_exhausted_room_saves_before_it_recalls(self):
+        client = _QueueClient()
+        client.on_send["save"] = ["Saving.", "<30hp 100m 100mv>"]
+        client.on_send["recall"] = ["The Temple of Mota", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil", rule="14"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=0), commands=["look", "score", "save", "recall", "where"])
+        engine.memory.observe_room("The Temple of Mota", exits=[])
+
+        self.assertEqual(engine.step(), "save")
+        self.assertEqual(client.sent, ["save"])
+
+    def test_an_exhausted_room_asks_where_when_recall_is_unknown(self):
+        client = _QueueClient()
+        client.on_send["where"] = ["You are in The Temple of Mota.", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil", rule="14"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=["look", "score", "where", "north"])
+        engine.memory.observe_room("The Temple of Mota", exits=[])
+
+        self.assertEqual(engine.step(), "where")
+        self.assertEqual(client.sent, ["where"])
+
+    def test_a_met_goal_or_repop_hold_does_not_leave_an_empty_room(self):
+        client = _QueueClient()
+        clock = PlayClock(score_count=1, level=1, saves=1)
+        commands = ["look", "score", "recall", "where", "save"]
+        met = _engine(client, _Km("nil", rule="1"), room_current=True, clock=clock, commands=commands)
+        met.memory.observe_room("The Temple of Mota", exits=[])
+        held = _engine(client, _Km("nil", rule="11"), room_current=True, clock=clock, commands=commands)
+        held.memory.observe_room("The Temple of Mota", exits=[])
+
+        self.assertEqual(met.step(), "")
+        self.assertEqual(held.step(), "")
+        self.assertEqual(client.sent, [])
+
+    def test_a_room_that_produced_a_kill_waits_at_open_pace_instead_of_traveling(self):
+        client = _QueueClient()
+        client.on_send["north"] = ["The North Road", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        km = _Km('((:args travel movement north ""))', rule="10", pace="open")
+        engine = _engine(client, km, room_current=True, clock=PlayClock(score_count=1, level=1, saves=0), commands=["look", "score", "north", "save", "recall", "where"])
+        room_id = engine.memory.session.room.room_id
+        engine.memory.observe_room("The Temple of Mota", exits=["north"], beings=[SessionBeing("a wanderer", "player")], room_id=room_id)
+        engine.observations.feed(["a wanderer is DEAD!!"], "kill a wanderer", origin="gameplay", prompt="<30hp 100m 100mv>")
+        self.assertFalse(engine.memory.room_by_id(room_id).repop_room)
+        _witness_kill(engine)
+
+        self.assertTrue(engine.memory.room_by_id(room_id).repop_room)
+        self.assertEqual(engine.step(), "")
+        self.assertEqual(client.sent, [])
+        question = " ".join(km.questions[-1])
+        self.assertIn("(som-repop-room (t))", question)
+        self.assertIn("(the som-pace of ", question)
+        restored = WorkingMemory.from_json(engine.memory.to_review())
+        self.assertTrue(restored.room_by_id(room_id).repop_room)
+        review = engine.memory.room_by_id(room_id).to_review()
+        review.pop("repop_room")
+        self.assertFalse(SessionRoom.from_json(review).repop_room)
+
+    def test_a_room_that_produced_a_kill_still_takes_an_exit_when_pace_is_behind(self):
+        client = _QueueClient()
+        client.on_send["north"] = ["The North Road", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        km = _Km('((:args travel movement north ""))', rule="10", pace="behind")
+        engine = _engine(client, km, room_current=True, clock=PlayClock(score_count=1, level=1, saves=1))
+        _witness_kill(engine)
+
+        self.assertEqual(engine.step(), "north")
+        self.assertEqual(client.sent, ["north"])
+
+    def test_a_room_that_produced_a_kill_does_not_recall_at_open_pace(self):
+        client = _QueueClient()
+        client.on_send["recall"] = ["The Temple of Mota", "<30hp 100m 100mv>"]
+        client.on_send["save"] = ["Saving.", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km("nil", rule="14", pace="open"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=0), commands=["look", "score", "save", "recall", "where", "north"])
+        engine.memory.observe_room("The Temple of Mota", exits=[])
+        _witness_kill(engine)
+
+        self.assertEqual(engine.step(), "")
+        self.assertEqual(client.sent, [])
+
+    def test_a_blocked_consider_takes_an_untried_exit(self):
+        client = _QueueClient()
+        client.on_send["north"] = ["The North Road", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km('((:args survey "information / communication" consider "a goblin"))', rule="8"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1))
+        room_id = engine.memory.session.room.room_id
+        engine.memory.observe_room("The Temple of Mota", exits=["north"], beings=[SessionBeing("a goblin", "mobile")], room_id=room_id)
+        engine.memory.session.intent.block(room_id, "consider a goblin")
+
+        self.assertEqual(engine.step(), "north")
+        self.assertEqual(client.sent, ["north"])
+        self.assertIsNone(engine.memory.session.intent.outcome)
+
+    def test_a_blocked_kill_recalls_when_the_room_has_no_exit(self):
+        client = _QueueClient()
+        client.on_send["recall"] = ["The Temple of Mota", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km('((:args engage combat kill "a goblin"))', rule="9"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=["look", "score", "kill", "recall", "where"])
+        room_id = engine.memory.session.room.room_id
+        engine.memory.observe_room("The Temple of Mota", exits=[], beings=[SessionBeing("a goblin", "mobile")], room_id=room_id)
+        engine.memory.session.intent.block(room_id, "kill a goblin")
+
+        self.assertEqual(engine.step(), "recall")
+        self.assertEqual(client.sent, ["recall"])
+
+    def test_a_blocked_consider_leaves_a_productive_room_without_taking_its_exit(self):
+        client = _QueueClient()
+        client.on_send["recall"] = ["The Temple of Mota", "<30hp 100m 100mv>"]
+        client.on_send["north"] = ["The North Road", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        engine = _engine(client, _Km('((:args survey "information / communication" consider "a goblin"))', rule="8", pace="open"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=["look", "score", "north", "consider", "recall", "where"])
+        _witness_kill(engine)
+        room_id = engine.memory.session.room.room_id
+        engine.memory.observe_room("The Temple of Mota", exits=["north"], beings=[SessionBeing("a goblin", "mobile")], room_id=room_id)
+        engine.memory.session.intent.block(room_id, "consider a goblin")
+
+        self.assertEqual(engine.step(), "recall")
+        self.assertEqual(client.sent, ["recall"])
+
+    def test_a_blocked_kill_with_no_leave_records_a_blocked_outcome(self):
+        client = _QueueClient()
+        engine = _engine(client, _Km('((:args engage combat kill "a goblin"))', rule="9"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=["look", "score", "kill"])
+        room_id = engine.memory.session.room.room_id
+        engine.memory.observe_room("The Temple of Mota", exits=[], beings=[SessionBeing("a goblin", "mobile")], room_id=room_id)
+        engine.memory.session.intent.block(room_id, "kill a goblin")
+
+        self.assertEqual(engine.step(), "")
+        outcome = engine.memory.session.intent.outcome
+        self.assertEqual(outcome.kind, "blocked")
+        self.assertEqual(outcome.reason, "unavailable")
+        self.assertEqual(outcome.goal, "level 5")
+        self.assertEqual(outcome.evidence, "kill a goblin")
+        self.assertEqual(outcome.reconsideration, "that command is available again")
+        restored = WorkingMemory.from_json(engine.memory.to_review())
+        self.assertEqual(restored.session.intent.outcome, outcome)
+
+    def test_a_met_goal_a_repop_hold_and_a_yield_record_distinct_outcomes(self):
+        client = _QueueClient()
+        clock = PlayClock(score_count=1, level=1, saves=1)
+        commands = ["look", "score", "recall", "where", "save"]
+        met = _engine(client, _Km("nil", rule="1"), room_current=True, clock=clock, commands=commands)
+        met.memory.observe_room("The Temple of Mota", exits=[])
+        held = _engine(client, _Km("nil", rule="11", pace="on"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=commands)
+        held.memory.observe_room("The Temple of Mota", exits=[])
+        yielded = _engine(client, _Km("nil", rule="14"), room_current=True, clock=PlayClock(score_count=1, level=1, saves=1), commands=["look", "score"])
+        yielded.memory.observe_room("The Temple of Mota", exits=[])
+
+        self.assertEqual(met.step(), "")
+        self.assertEqual(held.step(), "")
+        self.assertEqual(yielded.step(), "")
+        self.assertEqual(client.sent, [])
+        self.assertEqual(met.memory.session.intent.outcome.kind, "goal")
+        self.assertEqual(met.memory.session.intent.outcome.evidence, "rule 1")
+        self.assertEqual(met.memory.session.intent.outcome.reconsideration, "a new goal")
+        self.assertEqual(held.memory.session.intent.outcome.kind, "hold")
+        self.assertEqual(held.memory.session.intent.outcome.reason, "repop")
+        self.assertEqual(yielded.memory.session.intent.outcome.kind, "yield")
+        self.assertEqual(yielded.memory.session.intent.outcome.reason, "nothing to hunt")
+
     def test_a_yield_sends_nothing_and_a_second_step_observes_before_it_asks_again(self):
         client = _QueueClient()
         client.pending = ["You gain 20 experience.", "<30hp 100m 100mv>"]
@@ -267,6 +468,117 @@ class TestGameplayEngine(unittest.TestCase):
         self.assertEqual(engine.step(), "north")
         self.assertEqual(km.questions, [])
         self.assertNotIn("kill goblin", client.sent)
+        self.assertFalse(engine.memory.session.combat.fighting)
+
+    def test_active_fight_holds_hunting_and_exploration_until_observed_death(self):
+        client = _QueueClient()
+        client.pending = list(_LOOK)
+        client.on_send["north"] = ["The North Road", "Obvious exits:", "South", "<30hp 100m 100mv>"]
+        km = _Km('((:args survey objects look ""))')
+        engine = _engine(client, km, clock=PlayClock(level=1, score_count=1))
+        self.assertTrue(engine.observe())
+        goblin = engine.memory.resolve_current_being("a goblin")
+        session = engine.memory.session
+        session.combat.engage(goblin.being_id)
+
+        self.assertEqual(engine.step(), "")
+        self.assertEqual(session.intent.outcome.kind, "hold")
+        self.assertEqual(session.intent.outcome.reason, "combat")
+        self.assertEqual(session.intent.outcome.reconsideration, "combat ends")
+        self.assertEqual(km.questions, [])
+        session.explore.enable("bold")
+        self.assertEqual(engine.step(), "")
+        self.assertEqual(client.sent, [])
+
+        client.pending = ["a goblin is DEAD!!", "<30hp 100m 100mv>"]
+        self.assertEqual(engine.step(), "north")
+        self.assertFalse(session.combat.fighting)
+        self.assertEqual(session.progress.deaths, 0)
+        self.assertEqual(client.sent, ["north"])
+
+    def test_death_cooldown_overrides_an_expired_budget_for_thirty_steps(self):
+        client = _QueueClient()
+        client.pending = ["You have been KILLED!!", *_LOOK]
+        km = _Km(notch="bold")
+        clock = PlayClock(level=1, hours=1, score_count=1, prior_notch="bold")
+        engine = _engine(client, km, clock=clock)
+        engine.goal = LevelGoal(target_level=5, risk="bold", minutes=10)
+
+        self.assertEqual(engine.step(), "")
+        self.assertEqual(clock.deaths, 1)
+        self.assertEqual(clock.death_cooldown_steps, 30)
+        self.assertEqual(clock.prior_notch, "cautious")
+        self.assertEqual(engine.memory.session.room.name, "The Temple of Mota")
+        last_question = " ".join(km.questions[-1])
+        self.assertIn("(som-prior-notch (cautious))", last_question)
+        self.assertIn("(som-risk-ceiling (cautious))", last_question)
+        self.assertIn("(som-budget-minutes (0))", last_question)
+        self.assertIn("(som-elapsed-minutes (60))", last_question)
+        self.assertIn("(som-cooldown-steps (30))", last_question)
+
+        restored = WorkingMemory.from_json(engine.memory.to_review())
+        engine = GameplayEngine(_channel(client), restored, engine.knowledge, km, goal=engine.goal)
+        clock = engine.memory.session.progress
+        engine._observe([_SCORE[0].replace("0 hours", "2 hours"), *_SCORE[1:]], "score")
+        for remaining in range(29, -1, -1):
+            self.assertEqual(engine.step(), "")
+            self.assertEqual(clock.death_cooldown_steps, remaining)
+            self.assertEqual(clock.prior_notch, "cautious")
+        self.assertIn("(som-cooldown-steps (1))", " ".join(km.questions[-1]))
+        self.assertEqual(engine.step(), "")
+        last_question = " ".join(km.questions[-1])
+        self.assertIn("(som-budget-minutes (10))", last_question)
+        self.assertIn("(som-elapsed-minutes (120))", last_question)
+        self.assertEqual(clock.prior_notch, "bold")
+
+    def test_death_in_kill_reply_clears_the_old_fight_and_restarts_cooldown(self):
+        client = _QueueClient()
+        client.pending = list(_LOOK)
+        client.on_send["kill goblin"] = ["You have been KILLED!!", "<1hp 1m 1mv>"]
+        km = _Km("((:args engage combat kill goblin))", notch="bold")
+        clock = PlayClock(level=1, score_count=1, deaths=1, death_cooldown_steps=7)
+        engine = _engine(client, km, clock=clock)
+        self.assertTrue(engine.observe())
+        session = engine.memory.session
+        goblin = engine.memory.resolve_current_being("goblin")
+
+        self.assertEqual(engine.step(), "")
+        self.assertEqual(clock.death_cooldown_steps, 6)
+        engine._observe(["The perfect match!"], "consider goblin")
+        self.assertIn(goblin.being_id, session.room.fresh)
+        self.assertEqual(engine.step(), "")
+        engine._observe(["You can kill a goblin naked and weaponless."], "consider goblin")
+        self.assertIn(goblin.being_id, session.room.fresh)
+        self.assertEqual(engine.step(), "kill goblin")
+        self.assertEqual(clock.deaths, 2)
+        self.assertEqual(clock.death_cooldown_steps, 30)
+        self.assertFalse(session.combat.fighting)
+        self.assertFalse(session.room.current)
+        self.assertTrue(session.room.refresh_required)
+
+    def test_only_a_complete_personal_death_notice_starts_cooldown(self):
+        engine = _engine(_QueueClient(), _Km())
+        clock = engine.memory.session.progress
+        engine._observe(["You have been KILLED!!"], "help death")
+        engine._observe(["Mota says 'You have been KILLED!!'", "a goblin is DEAD!!"], "")
+        self.assertEqual(clock.deaths, 0)
+        engine.observations.feed(["You have been KILLED!!"], "", origin="gameplay", complete=False)
+        self.assertEqual(clock.deaths, 0)
+        engine.observations.feed([], "", origin="gameplay", prompt="<1hp 1m 1mv>")
+        self.assertEqual(clock.deaths, 1)
+        self.assertEqual(clock.death_cooldown_steps, 30)
+
+    def test_flee_into_a_new_threat_keeps_destination_combat_active(self):
+        client = _QueueClient()
+        client.on_send["flee"] = ["The North Road", "Obvious exits:", "South", "a wolf is here, fighting YOU!", "<10hp 100m 100mv>"]
+        engine = _engine(client, _Km(), room_current=True)
+        session = engine.memory.session
+        session.combat.fighting = True
+        session.combat.hit = 10
+
+        self.assertEqual(engine.step(), "flee")
+        self.assertTrue(session.combat.fighting)
+        self.assertTrue(session.combat.has_uninvited_threat())
 
     def test_low_hit_points_while_fighting_flee_before_a_hunt(self):
         client = _QueueClient()

@@ -59,7 +59,7 @@ Fields:
 - `hungry` and `thirsty`. Recorded for a later algorithm. Version 1's level strategy does not eat or drink.
 - `deaths`.
 - `notch`. Starts at `cautious` and never rises past `Goal.risk`.
-- `cooldown_steps`. Steps remaining after a death, during which the notch cannot rise.
+- `death_cooldown_steps`. Runtime-owned steps remaining after a death, during which the notch stays cautious. `cooldown_steps` holds the separate KM result.
 - `saves`. How many checkpoints this level has recorded. The view's `checkpoint_due` is `saves == 0`.
 - `met`. True once a score shows the target level or higher.
 - `score_steps`. Steps since the last score. The engine increments this once per step.
@@ -76,11 +76,11 @@ Between scores, a pinned line `You receive <n> experience points.` may reduce th
 
 Fraction through the level is `1 - exp_to_level / exp_span` when `exp_span` is positive. Levels earned since the clock started are `(current_level - start_level) + current_fraction - start_fraction`. A death moves `exp_to_level` back up. The next score lowers levels-earned. The fraction is the time cost. The two-thirds rule is not copied into this math.
 
-`note_death` adds one death, drops the notch one step (`bold` to `steady`, `steady` to `cautious`), and sets `cooldown_steps` to 30. The engine calls it when the observer sees the character die and return. The death lines are pinned in a fixture during implementation, the same way the engine proposal pins flee lines before it sends `flee`.
+`note_death` adds one death, sets the notch to `cautious`, and starts a 30-step death cooldown. The observer calls it on the server's personal death notice in a complete frame. The runtime keeps this counter separate from the cooldown returned by KM. See [Play](../reference/Play.md).
 
 `note_checkpoint` adds one to `saves`. The engine calls it after a `save` directive is performed. A level change in `note_score` sets `saves` back to 0.
 
-`tick` adds one to `score_steps` and, while `cooldown_steps` is positive, subtracts one from it. The engine calls `tick` once per step, including a step that only waits.
+The engine advances `score_steps` once per clean gameplay decision boundary once a score is known. Each subsequent completed gameplay step, including a wait, uses one step of death cooldown. Another death restarts the count.
 
 ## Analysis
 
@@ -103,13 +103,13 @@ needed = remaining_levels / remaining_minutes
 actual = levels_earned / elapsed_minutes
 ```
 
-`remaining_levels` uses the fractional level. When `remaining_minutes` is at or below zero and the goal is unmet, `deadline_missed` becomes true and the notch is raised to the ceiling if it is lower. It stops there. The character keeps playing.
+`remaining_levels` uses the fractional level. When `remaining_minutes` is at or below zero and the goal is unmet, the deadline can raise the notch to the ceiling. Death cooldown takes precedence over deadline and pace escalation. Scores still update the clock during recovery. Once recovery ends, the next view evaluates the original budget against the latest observed elapsed time.
 
 Notch movement, applied inside `note_score` and `note_death`, not inside the strategy:
 
-- Open-ended play (`pace` would be `open`) raises the notch to the ceiling once, at the first score. It does not move again for pace. A death still drops it, and it stays dropped. There is no pace rule to raise it back.
+- Open-ended play (`pace` would be `open`) raises the notch to the ceiling once, at the first score. It does not move again for pace. Death still resets the notch to cautious.
 - A deadline starts at `cautious` and does not take that first-score raise.
-- When the new pace is `behind` and `cooldown_steps` is 0, the notch rises one step, if the ceiling allows.
+- When the new pace is `behind` and the cooldown counters are zero, the notch can rise one step within the ceiling.
 - When the new pace is `ahead`, the notch drops one step, if it is above `cautious`.
 - One raise or one drop per score. A single fight does not walk `cautious` to `bold`.
 
@@ -145,7 +145,7 @@ A class with functions has its own file. `WorkingMemory` gains the `goal` sectio
 - The first score at level 1 with `You need 1000 exp to level.` sets `exp_span` to 1000 and fraction 0. A later score of 400 exp to level sets fraction 0.6.
 - Target 5, now level 5, sets `met`.
 - Target 5, level 1, fraction 0, budget 10 minutes, elapsed 5, no levels earned, two scores: pace is `behind`, ceiling `bold`, cooldown 0. The notch becomes `steady` and stops there for that score. The next behind score raises it to `bold`.
-- A death then sets the notch to `cautious` and `cooldown_steps` to 30. A further behind score during the cooldown does not raise it.
+- A death then sets the notch to `cautious` and `death_cooldown_steps` to 30. A further behind score during the cooldown does not raise it.
 - Pace `ahead` lowers the notch one step.
 - `minutes` 0 and ceiling `steady` raises the notch to `steady` at the first score and does not raise it for a later score.
 - `You receive 100 experience points.` lowers `exp_to_level` by 100. The next score replaces that figure.

@@ -96,6 +96,8 @@ def apply_room_observation(memory: WorkingMemory, observation: RoomObservation, 
         if not player.self_character:
             beings.append(SessionBeing(player.name, "player", agentic=player.agentic, aggressive=True if player.name in observation.fighting_players else None, auras=list(player.auras)))
     items = [{"name": line, "line": line, "source": "object", "keyword_known": False} for line in snapshot.item_lines]
+    if new_visit and observation.complete:
+        memory.session.combat.leave_fight()
     memory.observe_room(snapshot.name, description=snapshot.description if observation.complete or snapshot.description else None, exits=snapshot.exits if observation.complete else None, beings=beings, items=items if observation.complete else None, new_visit=new_visit, connect_from=connect_from, direction=direction, replace_presence=observation.complete)
     for record, incoming in zip(observation.mobiles + observation.npcs, beings):
         if record.pose == "fighting":

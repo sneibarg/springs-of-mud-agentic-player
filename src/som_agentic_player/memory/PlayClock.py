@@ -3,6 +3,9 @@ from dataclasses import dataclass
 from som_agentic_player.util.SharedUtil import SharedUtil
 
 
+_DEATH_RECOVERY_STEPS = 30
+
+
 @dataclass
 class PlayClock:
     """Session-owned progress between KM questions. Zero span means unknown."""
@@ -18,6 +21,20 @@ class PlayClock:
     cooldown_steps: int = 0
     saves: int = 0
     score_steps: int = 0
+    deaths: int = 0
+    death_cooldown_steps: int = 0
+
+    def note_death(self) -> None:
+        self.deaths += 1
+        self.prior_notch = "cautious"
+        self.cooldown_steps = 0
+        self.death_cooldown_steps = _DEATH_RECOVERY_STEPS
+
+    def finish_step(self, deaths_before_step: int) -> bool:
+        if self.death_cooldown_steps == 0 or self.deaths != deaths_before_step:
+            return False
+        self.death_cooldown_steps -= 1
+        return True
 
     def note_score(self, level: int, hours: int, exp_to_level: int) -> None:
         if self.score_count == 0:

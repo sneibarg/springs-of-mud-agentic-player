@@ -4,12 +4,12 @@
 
 ## Decision order
 
-1. Handle low health in combat, uninvited threats, and required room refresh.
+1. Handle low health in combat and uninvited threats. Hold while combat remains active and record that hold. Refresh the room when needed outside combat.
 2. Evaluate provisioning, then training, then exploration. Each active branch can take the step before a travel, gear, or level objective. See [Provisions](Provisions.md) and [Operator Control](OperatorControl.md).
 3. With a bound player, evaluate explicit gear recovery before travel. `engine.recover_gear(item_ids, reserve=0)` stores piece IDs and a nonnegative reserve. `engine.travel_to(room_id)` requires an observed room ID. Gear recovery with no score first requests one when possible. An unresolved explicit objective can hold the step.
-4. For a scored level goal, a complete current room with no nonplayers and an attributed experience record can trigger a remembered-source investigation. The historical encounter supplies a place to look or route toward. A dispatched look or first travel edge marks the encounter investigated for the session. Otherwise the engine can fall back to a fresh level question.
+4. For a scored level goal, a complete current room with no nonplayers and an attributed experience record can trigger a remembered-source investigation. The historical encounter supplies a place to look or route toward. A dispatched look or first travel edge marks the encounter investigated for the session. Otherwise the engine can fall back to a fresh level question. When that question names no executable command and is not a deliberate wait, the engine saves if this level has no checkpoint yet, then sends `recall`, then `where`. A blocked `kill` or `consider` continues to an untried exit, then that same leave. A room that has produced a kill, at a wait pace, keeps the exit untried and still uses the leave. A met goal stays a wait. That room also stays a wait when the pace is ahead, on, open, or sampling and the view names an untried exit. Combat, a repop wait, a hunt with nothing to send, a refused command with no fallback, and a met goal record hold, yield, blocked, or goal on the session intent.
 
-Objectives, investigations, refusal blocks, and gear invalidation survive engine recreation and are recorded in checkpoints. Recovery requires fresh tactical observations. See [Runtime Persistence](RuntimePersistence.md).
+Objectives, investigations, refusal blocks, the latest empty-step outcome, and gear invalidation survive engine recreation and are recorded in checkpoints. Recovery requires fresh tactical observations. See [Runtime Persistence](RuntimePersistence.md).
 
 ## Route and movement feedback
 

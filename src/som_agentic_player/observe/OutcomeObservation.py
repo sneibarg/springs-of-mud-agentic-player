@@ -24,6 +24,9 @@ class OutcomeObservation:
         current_deaths = deaths if state_lines is None else [match["name"] for line in state_lines if (match := match_output('death', line.strip())) is not None]
         gains = [int(match["amount"]) for line in lines if (match := match_output('experience', line.strip())) is not None]
         beings = self.memory.current_beings()
+        witnessed = self.memory.room_by_id(room_id) if room_id else None
+        if witnessed is not None and any(being.kind in {"mobile", "npc"} and any(being.name.casefold() == name.casefold() for name in current_deaths) for being in beings):
+            witnessed.note_kill()
         candidates = set(session.combat.engaged)
         if pending is not None and verb == "kill" and pending.target_id:
             candidates.add(pending.target_id)

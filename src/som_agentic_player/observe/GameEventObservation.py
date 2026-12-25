@@ -36,6 +36,8 @@ class GameEventObservation:
             elif snapshot and line.startswith("    "):
                 # Room objects are indented by the server; their descriptions can contain action verbs.
                 event["kind"] = "room_output"
+            elif text == "You have been KILLED!!":
+                event["kind"] = "player_death"
             elif command.startswith("consider ") and any(name.startswith("consider_") for name in frame.matches[index]):
                 event["kind"] = "command_output"
             elif healer_menu and healer_menu_line(line):

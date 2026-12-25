@@ -3,10 +3,11 @@ from dataclasses import asdict
 
 from som_agentic_player.text.OutputPatterns import match_output
 from som_agentic_player.memory.PendingAction import PendingAction
+from som_agentic_player.memory.PlayOutcome import PlayOutcome
 from som_agentic_player.net.rest.KmClient import KmError
 from som_agentic_player.knowledge.InferenceCoordinator import InferenceCoordinator
 from som_agentic_player.knowledge.LevelGoal import LevelGoal
-from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading, clamp_notch
+from som_agentic_player.knowledge.LevelQuestion import LevelQuestion, MobileReading, clamp_notch, order_readings
 from som_agentic_player.play.KnowledgeGameplay import KnowledgeGameplay
 from som_agentic_player.play.ProvisionGameplay import ProvisionGameplay
 from som_agentic_player.play.TrainingGameplay import TrainingGameplay
@@ -21,6 +22,10 @@ logger = logging.getLogger(__name__)
 _DIRECTIONS = {"north", "south", "east", "west", "up", "down"}
 _REFUSED = {"quit", "delete", "murder", "steal", "password", "!"}
 _TRAVEL_WHILE_FIGHTING = _DIRECTIONS | {"kill", "recall"}
+_EXHAUSTED_HUNT = {12, 14}
+_DELIBERATE_WAIT = {1, 11}
+_WAIT_PACE = {"ahead", "on", "open", "sampling"}
+_REPOP_HOLD = _DIRECTIONS | {"recall", "where"}
 
 
 class GameplayEngine:
@@ -55,13 +60,22 @@ class GameplayEngine:
             self._take_known_room()
 
     def step(self) -> str:
-        """Drain, choose at most one command, and observe its reply. A wait returns an empty string."""
+        """Drain, choose at most one command, and observe its reply. A wait returns an empty string and can record why."""
+        progress = self.memory.session.progress
+        deaths_before_step = progress.deaths
         if not self.observe():
             return ""
-        if self.memory.session.progress.score_count > 0:
-            self.memory.session.progress.score_steps += 1
+        self.memory.session.intent.outcome = None
+        if progress.score_count > 0:
+            progress.score_steps += 1
         self._decision_request = None
         self._proposal = None
+        command = self._act()
+        if progress.finish_step(deaths_before_step):
+            self.memory.checkpoint()
+        return command
+
+    def _act(self) -> str:
         command = self._choose()
         if self._decision_request is not None and not self._decision_request.action_ready():
             return ""
@@ -97,10 +111,12 @@ class GameplayEngine:
             self.observations.feed(exc.lines, command, origin="gameplay", complete=False)
             raise
         self.memory.session.pending_action.response_received = True
+        deaths = self.memory.session.progress.deaths
         self.observations.feed(lines, command, origin="gameplay", prompt=self.channel.last_prompt)
         if not self._authorized():
             return ""
-        self._note_sent(command, lines)
+        if self.memory.session.progress.deaths == deaths:
+            self._note_sent(command, lines)
         if self.memory.session.explore.enabled:
             self._remember_explored_room()
         self.memory.session.pending_action = None
@@ -122,9 +138,11 @@ class GameplayEngine:
             pending = self.memory.session.pending_action
             command = pending.command if pending is not None else ""
             response = self.memory.session.observation_lines + list(lines)
+            deaths = self.memory.session.progress.deaths
             self.observations.feed(lines, command, origin="gameplay", prompt=prompt, complete=complete)
             if complete and pending is not None:
-                self._note_sent(command, response)
+                if self.memory.session.progress.deaths == deaths:
+                    self._note_sent(command, response)
                 if self.memory.session.explore.enabled:
                     self._remember_explored_room()
                 self.memory.session.pending_action = None
@@ -141,6 +159,9 @@ class GameplayEngine:
             return "flee"
         if self.memory.session.combat.has_uninvited_threat():
             return self._leave()
+        if self.memory.session.combat.fighting:
+            self._note("hold", "combat", "fighting", "combat ends")
+            return ""
         if self.memory.session.room.refresh_required:
             return "look" if not self.memory.session.look_unread and self._known("look") else ""
         if (not self.memory.session.room.current or self.memory.session.room.refresh_required) and not self.memory.session.look_unread and self._known("look"):
@@ -283,7 +304,7 @@ class GameplayEngine:
         coordinator = InferenceCoordinator(self.memory, self.knowledge, inputs=lambda: {"goal": asdict(self.goal) if self.goal is not None else None, "flee_hp": self.flee_hp}, player=self.player, km=self.km, handoff=self.handoff)
         try:
             request = coordinator.begin()
-            question = LevelQuestion(self.goal, self.memory.session.progress, self._readings(), self.memory.session.room.untried(), areas_known=bool(self.knowledge.areas) or self.memory.session.areas_unread, flee_hp=self.flee_hp, combat=self.memory.session.combat, request=request)
+            question = LevelQuestion(self.goal, self.memory.session.progress, self._readings(), self.memory.session.room.untried(), areas_known=bool(self.knowledge.areas) or self.memory.session.areas_unread, flee_hp=self.flee_hp, combat=self.memory.session.combat, request=request, repop_room=self._produced_kill())
             results = coordinator.evaluate(question)
             decision = LevelQuestion.read(results)
             if not coordinator.accept(results, lambda: self._apply_decision(decision)):
@@ -292,17 +313,92 @@ class GameplayEngine:
             logger.warning("KM level question was not applied: %s", exc)
             return ""
         self._decision_request = coordinator
+        rejected = []
         for attempt in decision.attempts:
-            command = self._accepted(attempt.command())
+            command = attempt.command()
+            accepted = self._accepted(command) if command else ""
+            if not accepted:
+                if command:
+                    rejected.append(command)
+                continue
+            if self._repop_holds(decision, accepted):
+                self._note("hold", "repop", self._wait_evidence(decision), "a mobile arrives or the pace is behind")
+                return ""
+            return accepted
+        blocked = [command for command in rejected if self._blocked(command)]
+        if blocked and decision.rule not in _DELIBERATE_WAIT:
+            return self._after_block(decision, blocked)
+        if rejected and decision.rule == 11:
+            self._note("blocked", "unavailable", ", ".join(rejected), "that command is available again")
+            return ""
+        if rejected and decision.rule not in _EXHAUSTED_HUNT | _DELIBERATE_WAIT:
+            return ""
+        return self._exhausted_leave(decision)
+
+    def _after_block(self, decision, rejected: list[str]) -> str:
+        """A blocked hunt tries an untried exit, then the exhausted-room leave."""
+        if not self._repop_waits(decision):
+            for direction in self.memory.session.room.untried():
+                command = self._accepted(direction)
+                if command:
+                    return command
+        command = self._exhausted_leave(decision, force=True)
+        if command:
+            return command
+        self._note("blocked", "unavailable", ", ".join(rejected), "that command is available again")
+        return ""
+
+    def _produced_kill(self) -> bool:
+        visit = self.memory.session.room
+        room = self.memory.room_by_id(visit.room_id) if visit.current and visit.room_id else None
+        return room is not None and room.repop_room
+
+    def _repop_waits(self, decision) -> bool:
+        return self._produced_kill() and decision.pace in _WAIT_PACE
+
+    def _repop_holds(self, decision, command: str) -> bool:
+        return self._repop_waits(decision) and command.split(maxsplit=1)[0].lower() in _REPOP_HOLD
+
+    def _wait_evidence(self, decision) -> str:
+        rule = decision.rule if decision.rule is not None else ""
+        return f"rule {rule} pace {decision.pace or 'unknown'}"
+
+    def _note(self, kind: str, reason: str, evidence: str, reconsideration: str) -> None:
+        goal = f"level {self.goal.target_level}" if self.goal is not None else ""
+        self.memory.session.intent.outcome = PlayOutcome(kind, reason, goal, evidence, reconsideration)
+
+    def _exhausted_leave(self, decision, *, force: bool = False) -> str:
+        """Save a missing checkpoint, then recall, then where. A met goal stays a wait. A room that has produced a kill stays a wait when the pace is ahead, on, open, or sampling."""
+        if not force and decision.rule == 1:
+            self._note("goal", "met", "rule 1", "a new goal")
+            return ""
+        if not force and (decision.rule == 11 or self._repop_waits(decision)):
+            self._note("hold", "repop", self._wait_evidence(decision), "a mobile arrives or the pace is behind")
+            return ""
+        if not force and decision.rule not in _EXHAUSTED_HUNT:
+            self._note("yield", "nothing to hunt", f"rule {decision.rule}", "a mobile, an exit, or a leave command")
+            return ""
+        if self.memory.session.progress.saves == 0:
+            command = self._accepted("save")
             if command:
                 return command
+        for command in ("recall", "where"):
+            accepted = self._accepted(command)
+            if accepted:
+                return accepted
+        if not force:
+            self._note("yield", "nothing to hunt", f"rule {decision.rule}", "a leave command becomes available")
         return ""
 
     def _apply_decision(self, decision) -> None:
+        progress = self.memory.session.progress
+        if progress.death_cooldown_steps:
+            progress.prior_notch = "cautious"
+            return
         if decision.notch in {"cautious", "steady", "bold"}:
-            self.memory.session.progress.prior_notch = clamp_notch(decision.notch, self.goal.risk)
+            progress.prior_notch = clamp_notch(decision.notch, self.goal.risk)
         if decision.cooldown is not None and decision.cooldown >= 0:
-            self.memory.session.progress.cooldown_steps = decision.cooldown
+            progress.cooldown_steps = decision.cooldown
 
     def _authorized(self) -> bool:
         if self.handoff is None:
@@ -321,6 +417,10 @@ class GameplayEngine:
             self.keepalive.tick()
         return self.handoff.tick(reason=reason) if self.handoff is not None else None
 
+    def _blocked(self, command: str) -> bool:
+        visit = self.memory.session.room
+        return self.memory.session.intent.action_key(visit.room_id, command) in self.memory.session.intent.blocked_actions
+
     def _accepted(self, command: str) -> str:
         verb = command.split(maxsplit=1)[0].lower()
         if verb in _REFUSED:
@@ -329,7 +429,7 @@ class GameplayEngine:
             return ""
         if not self._known(verb):
             return ""
-        if self.memory.session.intent.action_key(self.memory.session.room.room_id, command) in self.memory.session.intent.blocked_actions:
+        if self._blocked(command):
             return ""
         if verb in _DIRECTIONS and not self.memory.session.room.current:
             return ""
@@ -337,9 +437,18 @@ class GameplayEngine:
             target = self.memory.resolve_current_being(command.partition(" ")[2])
             if target is None or target.kind not in {"mobile", "npc"}:
                 return ""
-            if verb == "kill" and target.attackable is False:
+            if verb == "kill" and not self._may_attack(target):
                 return ""
         return command
+
+    def _may_attack(self, target) -> bool:
+        if target.attackable is False:
+            return False
+        session = self.memory.session
+        if not session.progress.death_cooldown_steps:
+            return True
+        reading = self.memory.consider_for_id(target.being_id)
+        return target.being_id in session.room.fresh and reading is not None and reading.outlook == "safe"
 
     def _leave(self) -> str:
         for direction in self.memory.session.room.untried() if self.memory.session.room.current else []:
@@ -358,8 +467,7 @@ class GameplayEngine:
             fresh = being.being_id in self.memory.session.room.fresh
             outlook = consider.outlook if fresh and consider is not None else ""
             found.append(MobileReading(name=being.name, outlook=outlook, fresh=bool(outlook) and outlook != "unknown"))
-        found.sort(key=lambda reading: reading.name.lower())
-        return found
+        return order_readings(found)
 
     def _observe(self, lines: list[str], command: str) -> None:
         self.observations.receive(lines, command, origin="gameplay", prompt=self.channel.last_prompt)
@@ -371,7 +479,7 @@ class GameplayEngine:
             pending = self.memory.session.pending_action
             if pending is not None and pending.target_id and pending.target_id in self.memory.session.room.occupant_ids and not any("not here" in line.lower() or "can't" in line.lower() or "cannot" in line.lower() for line in lines):
                 self.memory.session.combat.engage(pending.target_id)
-        elif verb == "flee" and (self.memory.session.room.current or any("you flee" in line.lower() for line in lines)) and match_output("movement_refusal", "\n".join(lines)) is None:
+        elif verb == "flee" and not self.memory.session.room.current and any("you flee" in line.lower() for line in lines) and match_output("movement_refusal", "\n".join(lines)) is None:
             self.memory.session.combat.leave_fight()
         elif verb == "scan":
             direction = argument.strip().lower()

@@ -78,6 +78,7 @@ class ObservationPipeline:
         service_id = ""
         service_type = ""
         safety_room_id = ""
+        after_death = 0
         if command == "login":
             self.knowledge.login_lines = list(lines)
             kind = "login"
@@ -112,10 +113,11 @@ class ObservationPipeline:
         if command not in {"login", "commands", "help", "who", "areas"} and not command.startswith("help "):
             events = GameEventObservation(self.memory, self.knowledge)
             evaluated = events.evaluate(lines, frame=frame, command=command)
+            after_death = self._observe_deaths(evaluated)
             # Unknown text is retained for command parsers; quoted speech never becomes feedback.
-            output = [line for line, event in zip(lines, evaluated) if event["kind"] not in {"utterance", "social", "environment", "arrival", "departure", "exchange", "combat"}]
-            fold_lines = [line for line, event in zip(lines, evaluated) if event["kind"] in {"room_output", "command_output", "unclassified", "presence", "blank"}]
-            self._fold(fold_lines, command)
+            output = [line for line, event in zip(lines, evaluated) if event["kind"] not in {"utterance", "social", "environment", "arrival", "departure", "exchange", "combat", "player_death"}]
+            fold_lines = [event["text"] for event in evaluated[after_death:] if event["kind"] in {"room_output", "command_output", "unclassified", "presence", "blank"}]
+            self._fold(fold_lines, "" if after_death else command)
             events.apply(evaluated)
             provision_sources, provision_page = ProvisionReading.receive(self.memory, lines, command, raw, evaluated)
             if provision_sources:
@@ -135,10 +137,10 @@ class ObservationPipeline:
                     if trained_id:
                         service_id, service_type = trained_id, trained_type
             state_lines = [line for line, event in zip(lines, evaluated) if event["kind"] == "outcome" and not event["superseded_by_room"]]
-            OutcomeObservation(self.memory).receive(output, command, raw, ambiguous=any(event["kind"] in {"arrival", "departure", "combat", "unclassified"} or event["kind"] == "outcome" and event["superseded_by_room"] for event in evaluated), state_lines=state_lines)
+            OutcomeObservation(self.memory).receive(output, command, raw, ambiguous=bool(after_death) or any(event["kind"] in {"arrival", "departure", "combat", "unclassified"} or event["kind"] == "outcome" and event["superseded_by_room"] for event in evaluated), state_lines=state_lines)
         else:
             evaluated = [{"index": index, "kind": "command_output", "text": line} for index, line in enumerate(lines)]
-        if command == "look" and allow_partial_room and not any(match_output("exit_header", line.strip()) is not None for line in lines):
+        if command == "look" and allow_partial_room and not after_death and not any(match_output("exit_header", line.strip()) is not None for line in lines):
             self._observe_room(lines, allow_partial=True)
             self.memory.session.room.current = False
             self.memory.session.room.presence_complete = False
@@ -264,6 +266,25 @@ class ObservationPipeline:
             self.memory.session.bootstrap.require(record.observation_id)
         self.memory.checkpoint()
         return record
+
+    def _observe_deaths(self, events: list[dict]) -> int:
+        session = self.memory.session
+        boundary = 0
+        for event in events:
+            if event["kind"] == "player_death":
+                session.progress.note_death()
+                boundary = event["index"] + 1
+        if boundary:
+            session.combat.leave_fight()
+            session.combat.engaged.clear()
+            session.combat.position = ""
+            session.room.depart("")
+            session.room.invalidate_presence()
+            session.look_unread = False
+            for event in events[:boundary]:
+                if event["kind"] != "player_death":
+                    event["superseded_by_room"] = True
+        return boundary
 
     def _fold(self, lines: list[str], command: str) -> None:
         verb = command.partition(" ")[0]

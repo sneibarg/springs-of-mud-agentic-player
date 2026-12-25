@@ -150,7 +150,7 @@ class TestKnowledgeGameplay(unittest.TestCase):
         self.assertEqual(engine.step(), "look")
         self.assertFalse(engine.memory.current_beings())
         self.assertIn(target, session.intent.investigated)
-        player.answers = responses + ["(steady)", "(0)", "(10)", "nil"]
+        player.answers = responses + ["nil", "(steady)", "(0)", "(10)", "nil"]
         self.assertEqual(engine.step(), "")
         self.assertEqual(client.sent, ["look"])
 

@@ -13,12 +13,15 @@ from som_agentic_player.knowledge.LevelGoal import LevelGoal
 
 
 _RANKS = {"cautious": 0, "steady": 1, "bold": 2}
+_OUTLOOK_RANK = {"safe": 0, "even": 1, "risky": 2, "fatal": 3}
+_PACE = {"behind", "ahead", "on", "open", "sampling"}
+_PACE_QUERY = "(the som-pace of *View)"
 _QUERIES = ("(the som-notch of *View)", "(the som-cooldown-next of *View)", "(the som-licensed-rule of *View)", "(the som-attempts of (the som-licensed-directive of *View))")
 
 
 @dataclass(frozen=True)
 class MobileReading:
-    """One mobile the caller has already ordered for this question."""
+    """One mobile offered to a level question."""
 
     name: str
     outlook: str = ""
@@ -31,6 +34,7 @@ class LevelDecision:
     cooldown: int | None
     rule: int | None
     attempts: tuple[LevelAttempt, ...]
+    pace: str = ""
 
 
 class LevelQuestion:
@@ -39,19 +43,24 @@ class LevelQuestion:
     Every question owns fresh goal, progress, view, and mobile frames. The caller
     evaluates them inside its player situation or an isolated baseline session. A player is not a reading.
     A stale consider is passed with no outlook, so the library surveys it.
+    The reading sequence is safe, then even, then risky, then fatal, then a reading
+    with no fresh outlook. The same group breaks by lowercase name. The library
+    takes the first eligible reading in that sequence.
+    A room that has produced a kill projects som-repop-room. Every question also reads som-pace.
     """
 
-    def __init__(self, goal: LevelGoal, clock: PlayClock, readings: list[MobileReading], exits: list[str], *, areas_known: bool, flee_hp: int, combat: CombatState | None = None, request: InferenceRequest | None = None):
+    def __init__(self, goal: LevelGoal, clock: PlayClock, readings: list[MobileReading], exits: list[str], *, areas_known: bool, flee_hp: int, combat: CombatState | None = None, request: InferenceRequest | None = None, repop_room: bool = False):
         self.request = request or InferenceRequest.create()
         if self.request.kind not in {"level", "mobile"}:
             raise ValueError("A level question requires a level request")
         self.goal = deepcopy(goal)
         self.clock = deepcopy(clock)
         self.combat = deepcopy(combat) if combat is not None else CombatState()
-        self.readings = list(readings)
+        self.readings = order_readings(readings)
         self.exits = list(exits)
         self.areas_known = areas_known
         self.flee_hp = flee_hp
+        self.repop_room = repop_room
 
     def expressions(self) -> list[str]:
         frames = []
@@ -66,11 +75,18 @@ class LevelQuestion:
                 pairs.append(("som-outlook", reading.outlook))
             frames.append(_has(frame, pairs))
         ceiling = self.goal.risk if self.goal.risk in _RANKS else "steady"
+        budget = self.goal.minutes
+        cooldown = self.clock.cooldown_steps
+        if self.clock.death_cooldown_steps:
+            # An expired budget can bypass the component's cooldown rule.
+            ceiling, budget, cooldown = "cautious", 0, self.clock.death_cooldown_steps
         prior = _clamp(self.clock.prior_notch, ceiling)
         elapsed = 0 if self.clock.score_count == 0 else max(0, (self.clock.hours - self.clock.start_hours) * 60)
-        clock_pairs = [("instance-of", "Som-Progress-Projection"), ("som-event", "view"), ("som-clock-kind", "level"), ("som-clock-target", str(self.goal.target_level)), ("som-start-level", str(self.clock.start_level)), ("som-start-fraction", "0"), ("som-level", str(self.clock.level)), ("som-exp-to-level", str(self.clock.exp_to_level)), ("som-exp-span", str(self.clock.exp_span)), ("som-elapsed-minutes", str(elapsed)), ("som-score-count", str(self.clock.score_count)), ("som-prior-notch", prior), ("som-cooldown-steps", str(self.clock.cooldown_steps)), ("som-saves", str(self.clock.saves)), ("som-score-steps", str(self.clock.score_steps)), ("som-flee-floor", str(self.flee_hp)), ("som-untried-exits", _seq(self.exits))]
+        clock_pairs = [("instance-of", "Som-Progress-Projection"), ("som-event", "view"), ("som-clock-kind", "level"), ("som-clock-target", str(self.goal.target_level)), ("som-start-level", str(self.clock.start_level)), ("som-start-fraction", "0"), ("som-level", str(self.clock.level)), ("som-exp-to-level", str(self.clock.exp_to_level)), ("som-exp-span", str(self.clock.exp_span)), ("som-elapsed-minutes", str(elapsed)), ("som-score-count", str(self.clock.score_count)), ("som-prior-notch", prior), ("som-cooldown-steps", str(cooldown)), ("som-saves", str(self.clock.saves)), ("som-score-steps", str(self.clock.score_steps)), ("som-flee-floor", str(self.flee_hp)), ("som-untried-exits", _seq(self.exits))]
         if self.areas_known:
             clock_pairs.append(("som-areas-known", "t"))
+        if self.repop_room:
+            clock_pairs.append(("som-repop-room", "t"))
         if self.combat.fighting:
             clock_pairs.append(("som-fighting", "t"))
         if self.combat.hit is not None:
@@ -80,23 +96,39 @@ class LevelQuestion:
         if self.combat.position:
             clock_pairs.append(("som-position", _token(self.combat.position)))
         clock_pairs.append(("som-reading", _seq(names)))
-        frames.append(_has(request_frame(self.request, "Goal"), [("instance-of", "Som-Level-Goal"), ("som-target-level", str(self.goal.target_level)), ("som-risk-ceiling", ceiling), ("som-budget-minutes", str(self.goal.minutes))]))
+        frames.append(_has(request_frame(self.request, "Goal"), [("instance-of", "Som-Level-Goal"), ("som-target-level", str(self.goal.target_level)), ("som-risk-ceiling", ceiling), ("som-budget-minutes", str(budget))]))
         frames.append(_has(request_frame(self.request, "Clock"), clock_pairs))
         view = request_frame(self.request, "View")
         frames.append(_has(view, [("instance-of", "Som-Goal-View"), ("som-goal", request_frame(self.request, "Goal")), ("som-progress", request_frame(self.request, "Clock"))]))
-        return frames + [query.replace("*View", view) for query in _QUERIES]
+        return frames + [query.replace("*View", view) for query in (_PACE_QUERY, *_QUERIES)]
 
     @staticmethod
     def read(results) -> LevelDecision:
         if len(results) < len(_QUERIES):
             raise ValueError("KM baseline did not return the level question")
-        tail = list(results)[-len(_QUERIES):]
+        rows = list(results)
+        tail = rows[-len(_QUERIES):]
         values = [km.value(answer) for answer in tail]
-        return LevelDecision(notch=km.text(values[0], optional=True) or "", cooldown=km.integer(values[1], optional=True), rule=km.integer(values[2], optional=True), attempts=tuple(_attempts(values[3])))
+        pace = _pace(km.value(rows[-len(_QUERIES) - 1])) if len(rows) > len(_QUERIES) else ""
+        return LevelDecision(notch=km.text(values[0], optional=True) or "", cooldown=km.integer(values[1], optional=True), rule=km.integer(values[2], optional=True), attempts=tuple(_attempts(values[3])), pace=pace)
+
+
+def order_readings(readings: list[MobileReading]) -> list[MobileReading]:
+    """Safe, then even, then risky, then fatal. A reading with no fresh outlook follows. The same group breaks by lowercase name."""
+    return sorted(readings, key=_reading_key)
+
+
+def _reading_key(reading: MobileReading) -> tuple[int, str]:
+    outlook = reading.outlook if reading.fresh and reading.outlook in _OUTLOOK_RANK else ""
+    return (_OUTLOOK_RANK.get(outlook, len(_OUTLOOK_RANK)), reading.name.lower())
 
 
 def clamp_notch(prior: str, ceiling: str) -> str:
     return _clamp(prior, ceiling)
+
+
+def _pace(node) -> str:
+    return node if isinstance(node, str) and node in _PACE else ""
 
 
 def _clamp(prior: str, ceiling: str) -> str:

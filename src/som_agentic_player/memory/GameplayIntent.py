@@ -1,5 +1,6 @@
 from dataclasses import asdict, dataclass, field
 
+from som_agentic_player.memory.PlayOutcome import PlayOutcome
 from som_agentic_player.util.SharedUtil import SharedUtil
 
 
@@ -13,6 +14,7 @@ class GameplayIntent:
     blocked_actions: list[str] = field(default_factory=list)
     gear_invalidated_at: int = 0
     reserve: int = 0
+    outcome: PlayOutcome | None = None
 
     def action_key(self, room_id: str, command: str) -> str:
         return room_id + ":" + command
@@ -34,4 +36,9 @@ class GameplayIntent:
 
     @classmethod
     def from_json(cls, data: dict) -> "GameplayIntent":
-        return cls(**SharedUtil.snake_tree(data))
+        payload = SharedUtil.snake_tree(data)
+        outcome = payload.pop("outcome", None)
+        intent = cls(**payload)
+        if isinstance(outcome, dict):
+            intent.outcome = PlayOutcome.from_json(outcome)
+        return intent

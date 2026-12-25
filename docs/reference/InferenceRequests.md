@@ -16,7 +16,7 @@ The input fingerprint covers the journal and its acceptance set, room and combat
 
 | Question | Inputs and results |
 | --- | --- |
-| Level | Copies goal, progress, combat, exits, and encounter readings into request frames. Empty reading membership is explicit. Only fresh, recognized considers supply outlooks. |
+| Level | Copies goal, progress, combat, exits, and encounter readings into request frames. Empty reading membership is explicit. Only fresh, recognized considers supply outlooks. The reading sequence is safe, then even, then risky, then fatal, then readings with no fresh outlook, and each group is ordered by lowercase name. A room that has produced a kill projects `som-repop-room`. The question also reads `som-pace`. |
 | Commands | Reads the retained command index and its projected rows directly. Current server availability still governs dispatch. |
 | Area | Uses a level projection and the retained area index to read fitting and selected areas. |
 | Route and aggression | Use observed origin and destination IDs to query a route and a separate assessment of wanderers along it. |

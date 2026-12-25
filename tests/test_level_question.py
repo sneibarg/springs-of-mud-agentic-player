@@ -43,7 +43,7 @@ class TestLevelQuestion(unittest.TestCase):
         self.assertNotIn("(som-prior-notch (bold))", text)
         self.assertIn("(som-risk-ceiling (cautious))", text)
         self.assertIn("(som-budget-minutes (0))", text)
-        reading = next(form for form in question.expressions() if form.startswith("(" + reading_frame(question.request, "goblin", 1) + " "))
+        reading = next(form for form in question.expressions() if form.startswith("(" + reading_frame(question.request, "goblin", 2) + " "))
         self.assertIn("(som-mobile-name (goblin))", reading)
         self.assertIn("(som-fresh (f))", reading)
         self.assertNotIn("som-outlook", reading)
@@ -51,6 +51,10 @@ class TestLevelQuestion(unittest.TestCase):
         self.assertIn("(som-fresh (t))", text)
         self.assertIn("(som-untried-exits ((:seq north)))", text)
         self.assertIn("(som-areas-known (t))", text)
+        self.assertNotIn("som-repop-room", text)
+        self.assertIn(f"(the som-pace of {request_frame(question.request, 'View')})", text)
+        marked = LevelQuestion(goal, clock, [], ["north"], areas_known=True, flee_hp=20, repop_room=True)
+        self.assertIn("(som-repop-room (t))", "\n".join(marked.expressions()))
         self.assertIn(f"(the som-attempts of (the som-licensed-directive of {request_frame(question.request, 'View')}))", text)
         self.assertNotIn("practice", text)
 
@@ -66,6 +70,24 @@ class TestLevelQuestion(unittest.TestCase):
         yielded = LevelQuestion.read(_results("nil"))
         self.assertEqual(yielded.attempts, ())
         self.assertEqual(yielded.notch, "steady")
+        self.assertEqual(yielded.pace, "")
+        paced = LevelQuestion.read([KmAnswer(ok=True, answer=value) for value in ("(open)", "(steady)", "(0)", "(11)", "nil")])
+        self.assertEqual(paced.pace, "open")
+        self.assertEqual(paced.rule, 11)
+        self.assertEqual(paced.attempts, ())
+
+    def test_readings_rank_safe_before_even_before_risky_and_then_by_name(self):
+        readings = [MobileReading("ant", outlook="risky", fresh=True), MobileReading("Wolf", outlook="safe", fresh=True), MobileReading("ape", outlook="safe", fresh=True), MobileReading("orc", outlook="even", fresh=True), MobileReading("zebra", outlook="safe", fresh=True), MobileReading("titan", outlook="fatal", fresh=True), MobileReading("goblin", outlook="safe", fresh=False), MobileReading("bandit")]
+        question = LevelQuestion(LevelGoal(target_level=2, risk="bold", minutes=0), PlayClock(score_count=1, level=1), readings, [], areas_known=True, flee_hp=20)
+        names = ["ape", "Wolf", "zebra", "orc", "ant", "titan", "bandit", "goblin"]
+        self.assertEqual([reading.name for reading in question.readings], names)
+        frames = [reading_frame(question.request, name, index) for index, name in enumerate(names, start=1)]
+        sequence = next(form for form in question.expressions() if "(som-reading " in form)
+        self.assertIn("(som-reading ((:seq " + " ".join(frames) + ")))", sequence)
+        wolf = next(form for form in question.expressions() if form.startswith("(" + frames[1] + " "))
+        goblin = next(form for form in question.expressions() if form.startswith("(" + frames[-1] + " "))
+        self.assertIn("(som-outlook (safe))", wolf)
+        self.assertNotIn("som-outlook", goblin)
 
     def test_a_quoted_mobile_name_stays_on_the_command(self):
         question = LevelQuestion(LevelGoal(target_level=2, risk="steady", minutes=0), PlayClock(score_count=1, level=1, start_level=1), [MobileReading("a goblin")], [], areas_known=False, flee_hp=20)

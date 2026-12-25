@@ -2,6 +2,33 @@
 
 Date: 2026-11-25
 
+## Current runtime follow-up
+
+The findings and probes below describe the original review. This follow-up checks the current Python runtime. The companion rules were outside the implementation scope for this pass.
+
+| Priority | Finding | Current status |
+| --- | --- | --- |
+| 1 | Combat falls through into hunting, travel, or unrelated work | Resolved in the runtime. After the low-health flee and uninvited-threat checks, active combat holds before room refresh, exploration, or inference. The worker keeps observing. Confirmed movement clears the old fight before applying threats in the destination. A failed escape preserves combat. |
+| 2 | Death cooldown and deadline escalation disagree | Resolved in the runtime. Personal death resets the notch to cautious for 30 gameplay steps. The runtime suppresses deadline escalation during recovery and requires a fresh safe consider for `kill`. When recovery ends, KM sees the configured budget and the latest observed elapsed time again. |
+| 3 | Target selection depends on caller order | Resolved in the runtime. Players and protected encounters stay out of the level readings. The question orders the rest safe, then even, then risky, then fatal, then a reading with no fresh outlook. The same group breaks by lowercase name. The library still takes the first eligible reading in that sequence. |
+| 4 | Exhausted rooms can yield indefinitely | Resolved in the runtime. A remembered source is still investigated first. When the level view names no executable hunt and is not a deliberate wait, the engine saves if this level has no checkpoint yet, then sends `recall`, then `where`. A met goal stays a wait. A room that has produced a kill stays a wait when the pace is ahead, on, open, or sampling. |
+| 5 | A productive room can be left before the repop hold | Resolved in the runtime. A witnessed mobile or NPC death marks that room. The level question asserts `som-repop-room` and reads `som-pace`. When the pace is ahead, on, open, or sampling, the engine waits instead of taking an untried exit, saving, or leaving by `recall` or `where`. Pace behind still takes an exit the notch allows. The component rule order is unchanged. |
+| 6 | A blocked command can monopolize later decisions | Resolved in the runtime. A licensed `kill` or `consider` that this room has already refused yields the step to an untried exit, then to save, `recall`, or `where`. In a room that has produced a kill, at a wait pace, that exit stays untried and the leave still runs. A met goal and a repop hold with nothing rejected stay a wait. |
+| 7 | Hold, yield, blocked, and goal complete are the same empty result | Resolved in the runtime. Combat, a repop wait, a hunt with nothing to send, a refused command with no fallback, and a met goal record `hold`, `yield`, `blocked`, or `goal` on the session intent, with the reason, the level goal, the evidence, and what lets the next decision reconsider. Sending a command clears that record. |
+| 8 | Opponent-specific combat is not identified | Open. The conservative combat hold already stops hunt and travel during a fight. The notch does not yet stay or flee from a named opponent. Companion combat rules remain separate. |
+| 9 | Personality is not composed with the level strategy | Open. Provisioning and training already take a step before the level question. Personality speech and a disposition during a yield or a repop wait are not installed. |
+| — | Restored progress exceeds risk, stale readings cannot refresh, and decisions have no runtime consumer | Addressed at the runtime boundary. Level projections clamp the saved notch and omit stale outlooks. The engine consumes fresh, validated attempts on its recurring observe-decide-act loop. |
+
+The combat change uses a conservative hold after the existing escape checks. Opponent-specific notch decisions and the companion's combat rules remain separate work. See [Play](../reference/Play.md) and the [gameplay regressions](../../tests/test_gameplay_engine.py).
+
+The level question orders its readings before it copies them. A fresh outlook ranks safe, then even, then risky, then fatal. A reading with no fresh outlook follows those groups, so the first of that group is the lowest unread name. Each group breaks by lowercase name.
+
+An exhausted hunt no longer waits on the component to name `recall` or `where`. Rules 12 and 14 save when this level has no checkpoint and otherwise leave by `recall`, then `where`. A room that has produced a kill stays put when the pace is ahead, on, open, or sampling. That wait also comes ahead of an untried exit. Both leave commands still require current server availability.
+
+The validation note below leaves the repop precedence open. The strategy prose is the precedence: a room that has produced a kill is a place to wait when the pace is ahead, on, open, or sampling. The runtime applies that wait. The component's numbered order is unchanged, so a steady or bold view can still name the untried exit. The engine leaves that exit untried during the wait. Pace behind still takes an exit the notch allows.
+
+A blocked `kill` or `consider` no longer occupies the next step. The engine tries an untried exit, then the exhausted-room leave. A productive room at a wait pace keeps that exit untried and still uses the leave. Combat, a repop wait, a hunt with nothing to send, a refused command with no fallback, and a met goal record `hold`, `yield`, `blocked`, or `goal` on the session intent. The record carries the reason, the level goal, the evidence, and the observation that lets the next decision reconsider.
+
 ## Assessment
 
 The component library is a useful foundation for adaptive leveling, but it does not yet reliably enable intentional, dynamic gameplay. Several decision rules can stall play, violate a configured risk ceiling, or disagree with the player architecture. The player runtime also lacks the recurring decision loop and KM integration needed to turn the library into gameplay.
