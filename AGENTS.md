@@ -14,18 +14,41 @@ Do not update any other repository to meet the requirements of the current itera
 
 ## Reference
 
-Open a reference when the work touches that area.
+Open the relevant guide when work touches one of these areas.
 
-- Package ownership, startup, and where the sockets and REST clients live ([Architecture Map](docs/reference/Architecture.md)).
-- Agent, prompt, and memory document shapes, and which JSON files stay fixtures ([Collection Data](docs/reference/Collections.md)).
-- Saved connections, the auth login, and the telnet `logon` line ([Authentication And Telnet](docs/reference/Authentication.md)).
-- First login: command order, help, when bootstrap runs, and the control `bootstrap` command ([First Login Knowledge](docs/reference/Bootstrap.md)).
-- Knowledge load and save, the document fields, and a failed save ([World Knowledge API](docs/reference/WorldKnowledge.md)).
-- The control socket, the command grammar, and idle, play, and bootstrap ([Operator Control](docs/reference/OperatorControl.md)).
-- The observe-decide-act step and the Knowledge Machine calls through som-nlp-service ([Play](docs/reference/Play.md)).
-- Session memory: beings, commands, considers, conversations, and what is saved ([Working Memory](docs/reference/WorkingMemory.md)).
-- Prompt fixtures, score intent tokens, and the Ollama completion body ([Prompts](docs/reference/Prompts.md)).
-- Which tests to run, including the live logon, memory, and command-bootstrap tests ([Testing](docs/reference/Testing.md)).
+### Runtime and connections
+
+- Package ownership, entry points, and session flow ([Architecture Map](docs/reference/Architecture.md)).
+- Settings, defaults, and local path resolution ([Configuration](docs/reference/Configuration.md)).
+- Worker lifecycle, operation results, and events ([Agent Runtime](docs/reference/AgentRuntime.md)).
+- Saved profiles, REST authentication, and telnet logon ([Authentication and Telnet](docs/reference/Authentication.md)).
+- Embedded transport, command ownership, and handoff ([Host Sessions](docs/reference/HostSession.md)).
+- Control socket, command grammar, and operator navigation ([Operator Control](docs/reference/OperatorControl.md)).
+
+### Observation and play
+
+- First login, full collection, and selective refresh ([Bootstrap](docs/reference/Bootstrap.md)).
+- Shared output grammar, specialized readers, and classification limits ([Output Patterns](docs/reference/OutputPatterns.md)).
+- Prompt fixtures, bootstrap enrichment, and completion requests ([Prompts](docs/reference/Prompts.md)).
+- Decision order, gameplay guards, and exchange handling ([Play](docs/reference/Play.md)).
+- Route, gear, and encounter feedback ([Feedback-driven Gameplay](docs/reference/FeedbackGameplay.md)).
+- Live session state, encounter identity, and item targeting ([Working Memory](docs/reference/WorkingMemory.md)).
+- Food and drink search, spending guards, and source discovery ([Provisions](docs/reference/Provisions.md)).
+- Actual cash, asset classification, retention, and buyer quotes ([Wealth](docs/reference/Wealth.md)).
+
+### Knowledge and recovery
+
+- Retained KM situation, descriptive caches, and world frame names ([World Knowledge](docs/reference/WorldKnowledge.md)).
+- Typed queries, result states, and cache freshness ([Typed World Knowledge View](docs/reference/KnowledgeView.md)).
+- Request context, result acceptance, and dispatch checks ([Fresh Inference Requests](docs/reference/InferenceRequests.md)).
+- Journal-to-KM mappings and source requirements ([KM Evidence](docs/reference/KmEvidence.md)).
+- Bounded submission, receipts, and review gates ([Evidence Handoff](docs/reference/EvidenceHandoff.md)).
+- Checkpoint writes, player export, and authenticated replay ([Runtime Persistence](docs/reference/RuntimePersistence.md)).
+
+### Validation and release
+
+- Deterministic suite, focused modules, and opt-in integration tests ([Testing](docs/reference/Testing.md)).
+- Jenkins, package verification, and publication ([Publishing](docs/reference/Publishing.md)).
 
 ## Coding Conventions
 

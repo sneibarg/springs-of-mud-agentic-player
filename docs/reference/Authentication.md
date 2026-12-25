@@ -1,23 +1,40 @@
 # Authentication And Telnet
 
-1. `connect <connection-name>` loads that entry from `resources/connections.json`. The password field is base64, matching `springs-of-mud-ui` `ConnectionSettings._deobfuscate_password`. `AuthClient.login(account_name, password)` posts `{"accountName", "password"}` to the selected connection's `server_url` plus configured `auth.login_path`, matching the human UI pane. An empty `server_url` falls back to configured `auth.base_url`. Embedded credentials, query strings, and fragments are rejected so authentication endpoints cannot leak credentials into deployment identity.
-2. The auth token is the `Authorization` response header. `get_auth_headers()` sends it as a Bearer token for later REST calls. A value that already starts with `Bearer ` is not prefixed again.
-3. The login body supplies `id` and `playerCharacterList`. `list` prints those character names. `logon <characterName>` accepts only one of those names. `PlayerSession` then connects with `TelnetClient` and sends one line:
+## Authentication sources
+
+`auth.base_url` and `auth.login_path` are required configuration. Saved profiles come from `AgentConfig.connections_path` (`connections.path` in YAML), not a hard-coded catalog. Embedded applications supply their installation's catalog explicitly. See [Configuration](Configuration.md).
+
+| Source | Behavior |
+| --- | --- |
+| Saved profile | `connect <name>` selects a profile case-insensitively. Parameterless `runtime.connect()` selects the first profile matching the service-defined agent account. Its password is base64-obfuscated, matching the UI format. |
+| `credentials_provider` | Parameterless `runtime.connect()` requests the configured agent account's ephemeral password and uses the configured auth endpoint. |
+| `authenticated_context` | Adopts a copied account/character list without another password login. The auth service and account must match configuration. |
+| `host_session` | Supplies copied authentication and an existing game connection; no REST login or telnet logon is repeated. |
+
+Injected sources bypass catalog loading. A password provider and authenticated context are mutually exclusive; HostSession supplies its own authentication. An explicit `runtime.connect(name)` selects a saved profile rather than the injected source; host-managed sessions reject connect/logon operations.
+
+## REST login
+
+`AuthClient.login()` posts `accountName` and `password` as JSON. The endpoint combines the profile's nonempty `server_url` (otherwise configured `auth.base_url`) with `auth.login_path`. Authentication URLs must be HTTP(S), without embedded credentials, query strings, fragments, or whitespace. Successful login retains the effective URL for deployment binding; a failed profile switch preserves the previous authentication and endpoint.
+
+The response supplies the account `id` and `playerCharacterList`. The optional `Authorization` header is retained on the runtime-owned AuthClient. `get_auth_headers()` adds a Bearer prefix unless already present; without a token it returns no auth headers. A successful login body without that header is accepted, although `AuthClient.is_authenticated()` requires both account data and a token. Tokens and passwords are excluded from configuration, events, and game logon.
+
+## Telnet logon and knowledge
+
+`connect` authenticates only. Operator `list` displays returned characters; `logon <characterName>` selects one case-insensitively. PlayerSession opens telnet using the profile's host/port overrides or configured defaults and sends:
 
 ```text
 logon {"accountId":"<account id>","characterId":"<character id>","characterName":"<name>"}
 ```
 
-That line is the contract in `springs-of-mud-server` `MessageCodec`: a `logon ` prefix plus JSON becomes `MessageType.AUTH`. The game server currently accepts `accountId`, `characterId`, and `characterName`. Keep the JWT off the telnet line so it does not land in game logs. Hold it on `AuthClient` for REST calls.
+The JWT is absent from this line. A replacement session is installed after connection and send succeed; then the previous session closes. Sending logon does not consume or confirm the server's playing prompt. Telnet negotiation still refuses `WILL` with `DONT` and `DO` with `WONT`.
 
-`auth.base_url` and `auth.login_path` in `resources/agent.yml` are required. They supply defaults for ephemeral credentials and saved profiles without an authentication URL. A saved profile's nonempty `server_url` selects the auth service for that connection. After successful login, the effective URL is retained for session/deployment binding; a failed profile switch preserves the previous authentication and endpoint. Its telnet host and port are used when they are set. Otherwise telnet uses `telnet.host` and `telnet.port` from `agent.yml`.
+For the configured agent account/character, the runtime's logon operation also loads its retained KM situation into WorldKnowledge before returning. `wk` can browse it while idle. This read validates the selected login before/after the request without consuming login input. Failure raises retryable `knowledge_load_failed`, leaves the connection logged on and idle, and exposes no previous-login snapshot. Play/bootstrap can retry; another character's logon does not load the configured player's situation.
 
-After opening telnet for the configured agent character, the runtime's `logon` operation reads that player's KM situation into WorldKnowledge before returning. `wk` can browse it immediately in idle mode. The snapshot read validates the selected login before and after the KM request, but does not consume the pending login prompt or authorize gameplay. Play still verifies that prompt and current server commands. Failed KM loading returns retryable `knowledge_load_failed` for logon, leaves the connection idle, and exposes no stale snapshot from the prior login; subsequent play/bootstrap can retry. Logging on another available character does not load the configured player's situation.
+## Session authority and embedded hosts
 
-After the playing prompt, [SessionBinding](EvidenceHandoff.md) checks the actual authenticated account and character IDs against the enabled agent and its KM player. Connection/authentication object changes, deployment changes, or a disconnect invalidate prior authority. A new login starts fresh live memory and retains the prior pending journal in review. Runtime object references and credentials are excluded from serialized identity. The auth request and telnet logon line are unchanged.
+SessionBinding validates the enabled agent, authenticated account/character IDs, KM player, and connected transport before reading knowledge. Preparation archives prior session evidence when needed for identity-checked recovery; activation requires a playing prompt. Play/bootstrap also verifies current command availability. A successful login or knowledge read alone cannot authorize gameplay.
 
-Embedded hosts can supply an ephemeral password provider or an `AuthenticatedContext` instead of reading saved connections. Parameterless `runtime.connect()` uses the service-defined agent account; an injected context is adopted without a second login request. Its service/account must match, and its character list is copied before use. Tokens remain on the runtime-owned REST client and are excluded from configuration, events, and game logon. See [Configuration](Configuration.md).
+Authentication/connection replacement, deployment changes, or disconnect invalidate prior authority. Archived pending journals support recovery, independently of the operator review queue; historical presence never becomes current authority. Serialized identity excludes credentials and live object references. See [Evidence Handoff](EvidenceHandoff.md) and [Runtime Persistence](RuntimePersistence.md).
 
-A [HostSession](HostSession.md) supplies an already logged-on connection and its copied authentication. Attachment validates account, character ID/name, auth service, and telnet endpoint before claiming the connection. No password login or telnet logon is repeated. Each manual-to-agent control lease receives a new runtime session wrapper, so existing binding checks invalidate prior authority.
-
-An embedded UI supplies its active installation catalog through public `AgentConfig.connections_path`; the runtime does not copy credentials or infer another checkout's catalog. `connect` authenticates only. `list` in the operator console lists the returned characters, then `logon` opens telnet. In the human UI console, the corresponding local character-list command is `ui-list`; bare `list` is a game command.
+HostSession attachment validates auth service/account, character ID/name, and configured telnet endpoint. Attachment initially leaves command ownership manual; play/bootstrap acquires a lease with a new session wrapper, and `manual()` returns it only after the exchange is fully observed. See [Host Sessions](HostSession.md) and [Agent Runtime](AgentRuntime.md).

@@ -1,60 +1,44 @@
 # Configuration
 
-`AgentConfig` supports YAML, nested mappings, and direct Python construction. All three routes use the same constructor validation and normalization. They require `auth_base_url` and `login_path` (the mapping/YAML keys are `auth.base_url` and `auth.login_path`). Runtime construction remains free of network access and file creation.
+`AgentConfig.load(path)` reads YAML, `AgentConfig.from_mapping(data, base_directory=...)` accepts the same nested sections, and `AgentConfig(...)` accepts Python fields directly. All three share validation. Constructing the config or runtime leaves startup I/O to `AgentRuntime.start()`. See [Agent Runtime](AgentRuntime.md).
 
-## Programmatic configuration
+## Settings and defaults
+
+| YAML or mapping keys | Behavior and defaults |
+| --- | --- |
+| `auth.base_url`, `auth.login_path` | Required. The login path must start with `/`. A saved profile can override the auth base with its `server_url`. |
+| `telnet.host`, `telnet.port`, `telnet.replace_existing` | `localhost`, `6969`, and `Y`. A saved profile can override host and port independently. The replacement policy accepts `Y` or `N`, ignoring case. |
+| `api.base_url`, `api.agents_path`, `api.prompts_path` | `http://dragon:9080`, `/api/v1/agents`, and `/api/v1/agent-prompts`. Runtime agent and prompt documents come from this service. |
+| `ollama.base_url`, `ollama.path` | `http://localhost:9081` and `/ollama/completions`. |
+| `km.base_url`, `km.*_path` | An omitted, null, or empty base uses `ollama.base_url`. The `query_path`, `assertions_path`, `baseline_path`, and `players_path` defaults are `/km/query`, `/km/assertions`, `/km/baseline`, and `/km/players`. |
+| `bootstrap.initial`, `bootstrap.defer` | Both default to `false`. The checked-in `resources/agent.yml` sets both to `true`, so it attempts initialization at startup and skips Ollama enrichment. |
+| `control.enabled`, `control.host`, `control.port` | `true`, `127.0.0.1`, and `9711`. `localhost` normalizes to `127.0.0.1`. Only the standalone CLI opens the operator listener. |
+| `goal` | Omit or set to null for no level goal. A goal requires an integer `level` of at least 1. `kind` defaults to `level`, `risk` to `steady` (`cautious` and `bold` also work), and `minutes` to 0 for an open budget. Direct Python construction uses a `LevelGoal` value. |
+
+Service bases require HTTP(S) URLs without embedded credentials, query strings, fragments, or whitespace. API, Ollama, and KM paths gain a leading slash if they lack one. Telnet and control ports accept integers or numeric strings from 1 through 65535. Bootstrap and listener flags require booleans.
+
+## Local files
+
+| Key | Default when loading YAML |
+| --- | --- |
+| `collection.path` | `resources/collections/SOMDB.Agents.json`, the test fixture. `collection.database` and `collection.name` are fixed at `SOMDB` and `Agents`. |
+| `connections.path` | `resources/connections.json` |
+| `runtime.checkpoint_directory` | `state/checkpoints` |
+
+Direct Python and mapping construction default these paths to `None`. YAML accepts explicit `null` to clear a path instead of applying its default. YAML resolves relative paths against the configuration file's directory, or its parent when that directory is named `resources`. Programmatic relative paths require an explicit absolute `base_directory`. Empty paths and Windows drive-relative paths are rejected. KM handoff and player export remain available with local checkpoints disabled. See [Runtime Persistence](RuntimePersistence.md).
+
+## Embedded authentication
 
 ```python
 from som_agentic_player import AgentConfig, AgentRuntime
 
-config = AgentConfig(auth_base_url="http://dragon:8169", login_path="/api/auth/login", api_base_url="http://dragon:9080", telnet_host="localhost", telnet_port=6969, initial_bootstrap=True)
+config = AgentConfig(auth_base_url="http://dragon:8169", login_path="/api/auth/login")
 runtime = AgentRuntime("Agent Janky", config, credentials_provider=credential_store.password_for)
 ready = runtime.start()
 ```
 
-`credential_store.password_for` is a host-supplied callable taking the agent document's account name and returning its password. The runtime calls it on its worker when connecting, including initial bootstrap. It does not place the password on `AgentConfig`, construct a saved profile, or write it to a file. For an idle startup, call parameterless `runtime.connect()` when ready, followed by `logon` and `play` as appropriate. Existing `connect("saved-profile")` and the socket `connect <name>` continue to select saved profiles.
+Choose one of `credentials_provider`, `authenticated_context`, or `host_session`. Each bypasses the saved catalog. The worker calls the provider with the service-defined account name. An authenticated context supplies copied REST authentication for the matching account and service. A HostSession also supplies the existing game connection.
 
-Nested mapping input uses the existing YAML shape:
+With no injected source, parameterless `runtime.connect()` selects the first saved profile matching the agent's account. With a provider or context, it uses that source. Named `connect` requires a loaded saved catalog. The enabled agent document determines the account and character used for initial bootstrap. See [Authentication](Authentication.md) and [Host Sessions](HostSession.md).
 
-```python
-config = AgentConfig.from_mapping({"auth": {"base_url": "http://dragon:8169", "login_path": "/api/auth/login"}, "connections": {"path": "profiles/connections.json"}, "runtime": {"checkpoint_directory": "state/checkpoints"}}, base_directory=host_data_directory)
-```
-
-`host_data_directory` must be absolute. Relative collection-fixture, saved-connection, and checkpoint paths resolve against this explicit base. Relative paths without a base, relative bases, and Windows drive-relative paths are rejected. Absolute paths need no base. Normalization creates no directories or files and does not infer a base from the host's working directory or installed-package location.
-
-Programmatic defaults leave `collection_path`, `connections_path`, and `checkpoint_directory` as `None`. A runtime with no connection source can still start idle. To use a saved catalog, supply `connections_path` explicitly. To enable local recovery, supply an explicit checkpoint directory. Disabling local checkpoints does not disable evidence handoff or scoped KM export. `database="SOMDB"` and `collection_name="Agents"` remain validated configuration fields; the fixture path is never a production agent source.
-
-## YAML compatibility
-
-`AgentConfig.load(path)` applies the standalone path defaults and then calls `from_mapping`:
-
-| Setting | YAML default | Python/mapping default |
-| --- | --- | --- |
-| Collection fixture | `resources/collections/SOMDB.Agents.json` | `None` |
-| Saved connections | `resources/connections.json` | `None` |
-| Local checkpoints | `state/checkpoints` | `None` |
-| Operator listener | Enabled in the CLI | Always absent from `AgentRuntime` |
-| Output | CLI renders events to its console | Host drains events |
-| Logging handlers | Configured by CLI startup | Supplied by the host |
-
-YAML paths retain the established base: the parent of a `resources` directory, or the configuration file's directory otherwise. Explicit `null` for `connections.path`, `collection.path`, or `runtime.checkpoint_directory` disables that file source/storage. An empty path is an error. `control.enabled: false` suppresses the CLI's listener; the default is `true`. The library never opens that listener, regardless of this CLI setting.
-
-Ports, booleans, endpoints, localhost control binding, collection names, replacement policy, and level goals receive shared validation. Service URLs reject embedded credentials and query/fragment data so configuration representations do not expose credentials. The KM URL still defaults to the NLP/Ollama URL. Endpoint paths are normalized to begin with `/`.
-
-## Existing authentication
-
-```python
-from som_agentic_player import AuthenticatedContext, AgentRuntime
-
-context = AuthenticatedContext.from_json(login_body, auth_base_url=config.auth_base_url, jwt_token=authorization_response_header)
-runtime = AgentRuntime("Agent Janky", config, authenticated_context=context)
-ready = runtime.start()
-```
-
-`login_body` is the existing successful login response with account ID/name and character list. Alternatively, construct the context from an `AuthResponse`. The runtime checks the context against the configured auth service and the enabled agent's account, and adopts a detached authentication snapshot into its own REST client. It does not repeat password login. The token is hidden from the context's representation and remains off the telnet logon line, event stream, configuration, and runtime memory/checkpoints. Character selection and subsequent session binding keep their existing identity checks.
-
-An injected password provider or authenticated context takes precedence over `connections_path`; that file is not read. Supplying both injection options is an error. Neither option overrides persona, enabled state, account name, or character name from the Agents service. Initial bootstrap still selects the service-defined character. An authenticated context supplies REST authentication only: the runtime still owns its game connection. To reuse an existing game connection as well, pass a [HostSession](HostSession.md), which contains its authentication and owns the receive/command-ownership adapter. Do not combine it with the other authentication injection options.
-
-Tests: `python -m unittest tests.TestAgentConfig tests.TestRuntimeConfiguration tests.TestAuthenticatedContext tests.TestRuntimeCli tests.TestRuntimeSessionCleanup`.
-
-For saved-catalog authentication, `connect` uses that profile's `server_url` as the authentication base, with `auth_base_url` as the fallback for an empty profile URL. The configured `login_path` remains in effect. Injected credentials and authenticated contexts continue to use the configured service; selecting another saved profile does not change that configured fallback. A successful saved-profile login updates the effective deployment URL used by session binding.
+The standalone CLI configures logging and renders events. Embedded hosts drain runtime events themselves. Bootstrap can add an INFO console handler to the package logger when no suitable handler exists.

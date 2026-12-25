@@ -1,27 +1,27 @@
 # Wealth
 
-`PlaySession.wealth` is the current character's wealth ledger, visible under `session.wealth` in the existing `memory` review. `memory/WealthState.py` owns cash, owned asset records, freshness, and retention assessments; `memory/WealthItem.py` describes one identified item or an explicitly assessed group. `observe/WealthReading.py` folds complete server replies into that ledger. There is no automatic sale command or new service/collection.
+`PlaySession.wealth` is the local ledger for observed coins, owned assets, retention assessments, and buyer quotes. Inspect it under `session.wealth` in the operator's `memory` review.
 
-## Actual coins
+## Cash and spending
 
-The ledger keeps observed `gold` and `silver` separately, including zero, with `coins_current` and `coin_source_id`. It does not normalize away the denominations. `spendable_silver` is `100 * gold + silver` only while current; otherwise it is null. Complete recognized `score` and `worth` replies establish counts. Partial, malformed, help, or quoted-speech examples cannot establish a balance.
+The ledger keeps observed gold and silver separately, including zero, with their source and freshness. `spendable_silver` is `100 * gold + silver` while both counts are current. A complete `worth` reply or a `score` with progress, vitals, and one recognized balance can establish cash. Interleaved combat, movement events, or exchanges can invalidate the reading. A completed but unreadable balance reply leaves earlier denominations visible as stale.
 
-Purchases, sales, item/currency exchanges, paid services, relevant spells, and death invalidate the balance rather than guessing denominations from a transaction price. Historical counts remain inspectable with their provenance and false freshness. Provision purchases use current ledger cash; the old provision total remains a compatibility mirror. Once a ledger balance has been observed, invalidation cannot fall back to that stale mirror. Quotes, gemstone values, and excess gear never increase spendable coins.
+Item and currency mutations, paid services, relevant spells, and death can invalidate cash and assets. Transaction prices do not supply new denominations. Provision purchases use the current wealth balance once the ledger has balance provenance. A stale ledger then requires a fresh observation instead of falling back to the provision coin mirror. Quotes and asset values stay separate from spendable cash. See [Provisions](Provisions.md).
 
-## Gemstones and surplus gear
+## Owned assets and retention
 
-Owned assets keep identity, name, quantity, kind, gemstone type, equipment/accessibility, retention/surplus assessments, saleability, and optional buyer quote. `gemstones` groups confirmed gem quantities by type; `sellable_gemstones` counts the currently accessible sale candidates. The review also exposes surplus gear IDs, sale candidate IDs, and unclassified IDs. `classification_complete` distinguishes a fully classified census from a visible inventory whose types remain unknown. Stale asset counts are null, not an observed empty inventory.
+A complete inventory page records visible unworn root groups and their quantities. An identify reply can classify the sole visible root when its quantity is one and the returned aliases confirm the selector. Gemstones are grouped by the case-folded alias label. Raw descriptions and combined groups stay unclassified unless stronger evidence supplies the type.
 
-Complete inventory replies retain visible unworn root groups and counts. They do not establish item types or complete aliases. Identify can classify a single uniquely owned root of quantity one; its exact server object-name label is retained as the gemstone type label. A single identify result cannot classify every member of a combined group, or bind one of several unknown roots. Richer verified observations can provide a typed census through `ObservationPipeline.wealth_assets(items, raw, keep_item_ids=...)`, using `WealthItem` records and a complete server response in the same journal. Model/partial/foreign records and duplicate identities are rejected. Nested/worn possessions require such explicit observations; they are not inferred from visible roots.
+`ObservationPipeline.wealth_assets(items, raw, keep_item_ids=...)` accepts a typed asset census tied to a complete server response in the same journal. It validates the census and retention policy before replacing the ledger. Explicit observations can describe nested or worn possessions and grouped assets.
 
-Gear is not surplus merely because it is unworn. `WealthState.assess_surplus(keep_item_ids, source_id)` applies an explicit retention policy to current assets. Equipped gear and retained backups are protected; unknown equipment state cannot establish surplus. The pipeline additionally protects the current gear-recovery wanted IDs, even if supplied asset flags claim surplus. Current gear marked unretained and unworn is tracked as excess; sale candidates additionally require known saleability and accessibility. No default keep policy or speculative gear sale is introduced.
+`inventory_complete` describes census completeness. `classification_complete` checks whether the current listed assets all have known kinds. The review shows confirmed gemstone counts, sellable gemstone counts, surplus gear and sale candidate IDs, and unclassified items. Stale gemstone counts are null, distinct from an observed empty count.
 
-A bound `value <selector>` reply can establish a quote from a unique confirmed current shopkeeper for a uniquely resolved owned root. Quotes retain the buyer and source, represent one item, and expire on movement, room refresh, or keeper changes. Identify's intrinsic object value is not a resale quote. Quotes alone do not make retained/equipped gear sellable surplus.
+Surplus gear requires an explicit unworn and unretained assessment. An optional keep policy protects retained and equipped gear, and the census pipeline protects IDs in the active gear-recovery objective. Unknown equipment state cannot establish surplus. A sale candidate must be accessible, explicitly unworn, and assessed sellable. Retained items are excluded, and gear must also be assessed surplus.
 
-## Recovery and evidence
+## Quotes and recovery
 
-Wealth is session-owned, checkpointed with unknown defaults for older checkpoints, and included in inference and local provision-action freshness checks. Asset mutations invalidate ownership/classification and quotes until a new observation. Manual handoff and changed login connections invalidate the ledger. Restarts preserve historical records but start a fresh unknown live ledger; archived balances cannot grant spending power to a new login.
+A `value <selector>` reply can record a quote for one resolved owned item. The reader requires a unique current confirmed shopkeeper, an exact item display-name match, and one clean quote. A positive quote marks that item sellable. Movement commands, room refresh, arrival or departure, and ledger invalidation clear quotes. An identify value is a separate object property. Sale candidates are diagnostic and have no automatic sale path.
 
-Typed asset census and worth/value diagnostics remain local evidence. They do not introduce unsupported transferable KM slots or revive the retired REST snapshot stores. Existing KM gear coin projections remain separate historical inference inputs. Companion repositories are unchanged.
+Worth, value, and typed asset census records remain local. The ledger participates in inference and provision freshness checks. Manual handoff or login changes invalidate live balances and assessments. Checkpoints preserve history, while a recovered live session starts with unknown wealth. See [Runtime Persistence](RuntimePersistence.md).
 
-Run `.venv/Scripts/python.exe -m unittest tests.TestWealth tests.TestProvisions tests.TestProvisionControl`. The deterministic full suite is `.venv/Scripts/python.exe -m ci.run_tests --no-sockets`.
+Run `python -m unittest tests.TestWealth tests.TestProvisions tests.TestProvisionControl` for focused coverage.
